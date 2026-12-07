@@ -1,0 +1,31 @@
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+#[derive(Debug, Clone, Serialize, FromRow)]
+pub struct Product {
+    pub id: i64,
+    pub name: String,
+    pub price: Option<bigdecimal::BigDecimal>,
+    pub cost: Option<bigdecimal::BigDecimal>,
+    pub unit: String,
+    pub brand: Option<String>,
+    pub category_id: Option<i64>,
+    pub line_id: Option<i64>,
+    pub ncm: Option<String>,
+    pub active: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateProductRequest {
+    pub name: String,
+    pub price: Option<bigdecimal::BigDecimal>,
+    pub cost: Option<bigdecimal::BigDecimal>,
+    pub unit: String,
+    pub brand: Option<String>,
+    pub category_id: Option<i64>,
+    pub line_id: Option<i64>,
+    pub ncm: Option<String>,
+}
