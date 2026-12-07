@@ -1,6 +1,12 @@
 pub mod auth;
 pub mod customers;
+pub mod delivery_persons;
+pub mod orders;
 pub mod products;
+pub mod purchases;
+pub mod stock;
+pub mod suppliers;
+pub mod transactions;
 pub mod users;
 
 use axum::{
@@ -25,4 +31,33 @@ pub fn router() -> Router<AppState> {
             get(customers::list).post(customers::create),
         )
         .route("/api/customers/{id}", get(customers::get_by_id))
+        .route(
+            "/api/suppliers",
+            get(suppliers::list).post(suppliers::create),
+        )
+        .route("/api/suppliers/{id}", get(suppliers::get_by_id))
+        .route(
+            "/api/delivery-persons",
+            get(delivery_persons::list).post(delivery_persons::create),
+        )
+        .route(
+            "/api/delivery-persons/{id}",
+            get(delivery_persons::get_by_id),
+        )
+        .route("/api/stock", get(stock::list).post(stock::create))
+        .route("/api/stock/movements", post(stock::add_movement))
+        .route("/api/stock/{id}", get(stock::get_by_id))
+        .route("/api/stock/{id}/history", get(stock::list_history))
+        .route(
+            "/api/purchases",
+            get(purchases::list).post(purchases::create),
+        )
+        .route("/api/purchases/{id}", get(purchases::get_by_id))
+        .route("/api/orders", get(orders::list).post(orders::create))
+        .route("/api/orders/{id}", get(orders::get_by_id))
+        .route(
+            "/api/transactions",
+            get(transactions::list).post(transactions::create),
+        )
+        .route("/api/cashier", get(transactions::cashier))
 }
