@@ -2,6 +2,7 @@ pub mod auth;
 pub mod customers;
 pub mod delivery_persons;
 pub mod orders;
+pub mod payments;
 pub mod products;
 pub mod purchases;
 pub mod stock;
@@ -60,4 +61,13 @@ pub fn router() -> Router<AppState> {
             get(transactions::list).post(transactions::create),
         )
         .route("/api/cashier", get(transactions::cashier))
+        .route(
+            "/api/payments/intents",
+            get(payments::list_intents).post(payments::create_intent),
+        )
+        .route("/api/payments/intents/{id}", get(payments::get_intent))
+        .route(
+            "/api/payments/intents/{id}/confirm",
+            post(payments::confirm_intent),
+        )
 }

@@ -19,3 +19,4 @@ jsonwebtoken.workspace = true
 argon2.workspace = true
 thiserror.workspace = true
 dotenvy.workspace = true
+sysagua-crypto = { path = "../crypto" }
