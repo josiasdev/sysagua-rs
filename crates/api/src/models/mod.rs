@@ -1,6 +1,7 @@
 pub mod customer;
 pub mod delivery_person;
 pub mod order;
+pub mod payment;
 pub mod product;
 pub mod purchase;
 pub mod stock;
