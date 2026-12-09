@@ -5,6 +5,7 @@ mod error;
 mod models;
 mod pagination;
 mod routes;
+mod services;
 mod state;
 
 use axum::{

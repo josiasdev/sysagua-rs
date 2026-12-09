@@ -10,6 +10,7 @@ use crate::{
     error::{ApiError, ApiResult},
     models::purchase::{CreatePurchaseRequest, ProductPurchase, Purchase, PurchaseView},
     pagination::Pagination,
+    services::inventory,
     state::AppState,
 };
 
@@ -45,7 +46,7 @@ pub async fn get_by_id(
 
 pub async fn create(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    AuthUser(claims): AuthUser,
     Json(p): Json<CreatePurchaseRequest>,
 ) -> ApiResult<Json<PurchaseView>> {
     if p.items.is_empty() {
@@ -58,13 +59,16 @@ pub async fn create(
         }
         total += it.unit_price.clone() * BigDecimal::from(it.quantity);
     }
-    let paid = p.paid_amount.clone().unwrap_or_else(zero);
+    let mut paid = p.paid_amount.clone().unwrap_or_else(zero);
+    if p.payment_status.as_deref() == Some("PAID") && p.paid_amount.is_none() {
+        paid = total.clone();
+    }
     let balance = total.clone() - paid.clone();
 
     let mut tx = state.pool.begin().await?;
     let purchase = sqlx::query_as::<_, Purchase>(
-        r#"INSERT INTO purchases (supplier_id, total, paid_amount, balance, payment_method, payment_status, description, nfe)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        r#"INSERT INTO purchases (supplier_id, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
            RETURNING id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#
     )
     .bind(p.supplier_id).bind(&total).bind(&paid).bind(&balance)
@@ -88,13 +92,39 @@ pub async fn create(
         .await?;
         items.push(row);
     }
+
+    for it in &p.items {
+        inventory::add_stock(
+            &mut tx,
+            it.product_id,
+            it.quantity,
+            Some(claims.sub),
+            &format!("Compra #{}", purchase.id),
+        )
+        .await?;
+    }
+
+    inventory::register_cash(
+        &mut tx,
+        inventory::CashEntry {
+            amount: &paid,
+            kind: "EXPENSE",
+            payment_method: p.payment_method.as_deref(),
+            description: &format!("Compra #{}", purchase.id),
+            user_id: Some(claims.sub),
+            order_id: None,
+            purchase_id: Some(purchase.id),
+        },
+    )
+    .await?;
+
     tx.commit().await?;
     Ok(Json(PurchaseView { purchase, items }))
 }
 
 pub async fn update(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    AuthUser(claims): AuthUser,
     Path(id): Path<i64>,
     Json(p): Json<crate::models::purchase::UpdatePurchaseRequest>,
 ) -> ApiResult<Json<Purchase>> {
@@ -103,21 +133,29 @@ pub async fn update(
     {
         return Err(ApiError::BadRequest("invalid payment_status".into()));
     }
+
+    let mut tx = state.pool.begin().await?;
     let current = sqlx::query_as::<_, Purchase>(
-        "SELECT id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases WHERE id = $1",
+        "SELECT id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound)?;
 
-    let paid = p
+    let total = current.total.clone().unwrap_or_else(zero);
+    let mut paid = p
         .paid_amount
         .clone()
-        .or(current.paid_amount)
+        .or(current.paid_amount.clone())
         .unwrap_or_else(zero);
-    let total = current.total.clone().unwrap_or_else(zero);
+    if p.payment_status.as_deref() == Some("PAID") && p.paid_amount.is_none() {
+        paid = total.clone();
+    }
     let balance = total - paid.clone();
+
+    let previous_paid = current.paid_amount.clone().unwrap_or_else(zero);
+    let payment_method = p.payment_method.clone().or(current.payment_method.clone());
 
     let item = sqlx::query_as::<_, Purchase>(
         r#"UPDATE purchases SET
@@ -126,18 +164,37 @@ pub async fn update(
              paid_amount = $3,
              balance = $4,
              description = COALESCE($5, description),
-             nfe = COALESCE($6, nfe)
+             nfe = COALESCE($6, nfe),
+             finished_at = CASE WHEN COALESCE($1, payment_status) = 'PAID' THEN now() ELSE finished_at END,
+             canceled_at = CASE WHEN COALESCE($1, payment_status) = 'CANCELED' THEN now() ELSE canceled_at END
            WHERE id = $7
            RETURNING id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#,
     )
     .bind(&p.payment_status)
-    .bind(&p.payment_method)
+    .bind(&payment_method)
     .bind(&paid)
     .bind(&balance)
     .bind(&p.description)
     .bind(&p.nfe)
     .bind(id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+
+    let delta = paid.clone() - previous_paid;
+    inventory::register_cash(
+        &mut tx,
+        inventory::CashEntry {
+            amount: &delta,
+            kind: "EXPENSE",
+            payment_method: payment_method.as_deref(),
+            description: &format!("Compra #{id}"),
+            user_id: Some(claims.sub),
+            order_id: None,
+            purchase_id: Some(id),
+        },
+    )
+    .await?;
+
+    tx.commit().await?;
     Ok(Json(item))
 }
