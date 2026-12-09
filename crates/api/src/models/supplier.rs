@@ -28,3 +28,15 @@ pub struct CreateSupplierRequest {
     pub municipal_registration: Option<String>,
     pub address: Option<crate::models::customer::AddressInput>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateSupplierRequest {
+    pub social_reason: Option<String>,
+    pub trade_name: Option<String>,
+    pub cnpj: Option<String>,
+    pub phone: Option<String>,
+    pub state_registration: Option<String>,
+    pub municipal_registration: Option<String>,
+    pub active: Option<bool>,
+    pub address: Option<crate::models::customer::AddressInput>,
+}

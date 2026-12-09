@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use bigdecimal::BigDecimal;
 use std::str::FromStr;
@@ -9,6 +9,7 @@ use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
     models::order::{CreateOrderRequest, Order, OrderView, ProductOrder},
+    pagination::Pagination,
     state::AppState,
 };
 
@@ -16,10 +17,15 @@ fn zero() -> BigDecimal {
     BigDecimal::from_str("0").unwrap()
 }
 
-pub async fn list(State(state): State<AppState>, _auth: AuthUser) -> ApiResult<Json<Vec<Order>>> {
+pub async fn list(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Query(pagination): Query<Pagination>,
+) -> ApiResult<Json<Vec<Order>>> {
+    let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders ORDER BY id DESC"
-    ).fetch_all(&state.pool).await?;
+        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders ORDER BY id DESC LIMIT $1 OFFSET $2"
+    ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
     Ok(Json(items))
 }
 
@@ -84,4 +90,74 @@ pub async fn create(
     }
     tx.commit().await?;
     Ok(Json(OrderView { order, items }))
+}
+
+pub async fn update(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<i64>,
+    Json(p): Json<crate::models::order::UpdateOrderRequest>,
+) -> ApiResult<Json<Order>> {
+    if let Some(status) = &p.delivery_status
+        && !matches!(status.as_str(), "PENDING" | "FINISHED" | "CANCELED")
+    {
+        return Err(ApiError::BadRequest("invalid delivery_status".into()));
+    }
+    if let Some(status) = &p.payment_status
+        && !matches!(status.as_str(), "PAID" | "PENDING" | "CANCELED")
+    {
+        return Err(ApiError::BadRequest("invalid payment_status".into()));
+    }
+
+    let current = sqlx::query_as::<_, Order>(
+        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders WHERE id = $1",
+    )
+    .bind(id)
+    .fetch_optional(&state.pool)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+
+    let paid = p
+        .paid_amount
+        .clone()
+        .or(current.paid_amount)
+        .unwrap_or_else(zero);
+    let total = current.total.clone().unwrap_or_else(zero);
+    let balance = total - paid.clone();
+    let finished_at = if p.delivery_status.as_deref() == Some("FINISHED") {
+        Some(chrono::Utc::now())
+    } else {
+        current.finished_at
+    };
+    let canceled_at = if p.delivery_status.as_deref() == Some("CANCELED") {
+        Some(chrono::Utc::now())
+    } else {
+        current.canceled_at
+    };
+
+    let item = sqlx::query_as::<_, Order>(
+        r#"UPDATE orders SET
+             delivery_status = COALESCE($1, delivery_status),
+             payment_status = COALESCE($2, payment_status),
+             payment_method = COALESCE($3, payment_method),
+             paid_amount = $4,
+             balance = $5,
+             description = COALESCE($6, description),
+             finished_at = $7,
+             canceled_at = $8
+           WHERE id = $9
+           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at"#,
+    )
+    .bind(&p.delivery_status)
+    .bind(&p.payment_status)
+    .bind(&p.payment_method)
+    .bind(&paid)
+    .bind(&balance)
+    .bind(&p.description)
+    .bind(finished_at)
+    .bind(canceled_at)
+    .bind(id)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(item))
 }

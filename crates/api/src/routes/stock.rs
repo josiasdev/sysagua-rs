@@ -1,6 +1,6 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 
 use crate::{
@@ -9,16 +9,19 @@ use crate::{
     models::stock::{
         CreateStockMovementRequest, CreateStockRequest, Stock, StockHistory, StockView,
     },
+    pagination::Pagination,
     state::AppState,
 };
 
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
+    Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<StockView>>> {
+    let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Stock>(
-        "SELECT id, product_id, initial_quantity, total_entries, total_withdrawals, created_at, updated_at FROM stock ORDER BY id DESC"
-    ).fetch_all(&state.pool).await?;
+        "SELECT id, product_id, initial_quantity, total_entries, total_withdrawals, created_at, updated_at FROM stock ORDER BY id DESC LIMIT $1 OFFSET $2"
+    ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
     Ok(Json(items.into_iter().map(Into::into).collect()))
 }
 

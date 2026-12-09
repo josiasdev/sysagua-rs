@@ -3,6 +3,7 @@ mod config;
 mod db;
 mod error;
 mod models;
+mod pagination;
 mod routes;
 mod state;
 
