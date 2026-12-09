@@ -1,12 +1,19 @@
-use axum::{extract::{Path, State}, Json};
+use axum::{
+    Json,
+    extract::{Path, State},
+};
 use std::str::FromStr;
-use sysagua_crypto::{stellar::StellarProvider, solana::SolanaProvider, CryptoPaymentProvider, Network};
+use sysagua_crypto::{
+    CryptoPaymentProvider, Network, solana::SolanaProvider, stellar::StellarProvider,
+};
 use uuid::Uuid;
 
 use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
-    models::payment::{ConfirmSettlementRequest, CreatePaymentIntentRequest, PaymentIntentRow, SettlementRow},
+    models::payment::{
+        ConfirmSettlementRequest, CreatePaymentIntentRequest, PaymentIntentRow, SettlementRow,
+    },
     state::AppState,
 };
 
@@ -33,7 +40,9 @@ pub async fn create_intent(
         return Err(ApiError::BadRequest("amount must be > 0".into()));
     }
     let provider = provider_for(&network)?;
-    let reference = p.reference.unwrap_or_else(|| format!("sysagua-{}", Uuid::new_v4()));
+    let reference = p
+        .reference
+        .unwrap_or_else(|| format!("sysagua-{}", Uuid::new_v4()));
     let intent = provider
         .create_intent(p.amount.clone(), &p.asset, &reference)
         .await
@@ -58,7 +67,10 @@ pub async fn create_intent(
     Ok(Json(row))
 }
 
-pub async fn list_intents(State(state): State<AppState>, _auth: AuthUser) -> ApiResult<Json<Vec<PaymentIntentRow>>> {
+pub async fn list_intents(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+) -> ApiResult<Json<Vec<PaymentIntentRow>>> {
     let rows = sqlx::query_as::<_, PaymentIntentRow>(
         "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents ORDER BY created_at DESC"
     ).fetch_all(&state.pool).await?;
@@ -89,7 +101,8 @@ pub async fn confirm_intent(
         "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1"
     ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
 
-    let network = Network::from_str(&intent.network).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let network =
+        Network::from_str(&intent.network).map_err(|e| ApiError::BadRequest(e.to_string()))?;
     let provider = provider_for(&network)?;
     let provider_intent = sysagua_crypto::PaymentIntent {
         id: intent.id,
@@ -121,18 +134,23 @@ pub async fn confirm_intent(
     .fetch_one(&mut *tx)
     .await?;
 
-    let new_status = if settlement.confirmed { "confirmed" } else { "failed" };
-    sqlx::query("UPDATE payment_intents SET status = $1, tx_hash = $2, updated_at = now() WHERE id = $3")
-        .bind(new_status)
-        .bind(&settlement.tx_hash)
-        .bind(intent.id)
-        .execute(&mut *tx)
-        .await?;
+    let new_status = if settlement.confirmed {
+        "confirmed"
+    } else {
+        "failed"
+    };
+    sqlx::query(
+        "UPDATE payment_intents SET status = $1, tx_hash = $2, updated_at = now() WHERE id = $3",
+    )
+    .bind(new_status)
+    .bind(&settlement.tx_hash)
+    .bind(intent.id)
+    .execute(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     Ok(Json(row))
 }
-
 
 #[cfg(test)]
 mod tests {

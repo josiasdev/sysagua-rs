@@ -25,7 +25,6 @@ pub struct CreateUserRequest {
     pub phone: Option<String>,
     pub email: String,
     pub password: String,
-    pub access: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

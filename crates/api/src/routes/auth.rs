@@ -20,10 +20,9 @@ pub async fn register(
     {
         return Err(ApiError::BadRequest("invalid name/email/password".into()));
     }
-    let access = payload.access.unwrap_or_else(|| "EMPLOYEE".into());
-    if !matches!(access.as_str(), "OWNER" | "MANAGER" | "EMPLOYEE" | "DEV") {
-        return Err(ApiError::BadRequest("invalid access".into()));
-    }
+    // Public registration always creates an EMPLOYEE. OWNER/MANAGER are
+    // provisioned by an administrator (see `seed_owner`).
+    let access = "EMPLOYEE";
     let password_hash = hash_password(&payload.password)?;
 
     let user = sqlx::query_as::<_, User>(
@@ -67,4 +66,28 @@ pub async fn login(
 
     let token = create_token(user.id, &user.email, &user.access, &state.config.jwt_secret)?;
     Ok(Json(TokenResponse { token }))
+}
+
+pub async fn seed_owner(pool: &sqlx::PgPool, email: &str, password: &str) -> ApiResult<bool> {
+    let owners: i64 = sqlx::query_scalar("SELECT count(*) FROM users WHERE access = 'OWNER'")
+        .fetch_one(pool)
+        .await?;
+    if owners > 0 {
+        return Ok(false);
+    }
+    if password.len() < 8 {
+        return Err(ApiError::BadRequest(
+            "FIRST_OWNER_PASSWORD must have at least 8 chars".into(),
+        ));
+    }
+    let password_hash = hash_password(password)?;
+    sqlx::query(
+        r#"INSERT INTO users (name, email, password_hash, status, access)
+           VALUES ('Owner', $1, $2, 'ACTIVE', 'OWNER')"#,
+    )
+    .bind(email.to_lowercase())
+    .bind(password_hash)
+    .execute(pool)
+    .await?;
+    Ok(true)
 }
