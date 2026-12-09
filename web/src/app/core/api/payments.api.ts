@@ -1,0 +1,61 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '../config';
+import { PaymentIntent, Settlement } from './api.types';
+
+export interface CreateIntentInput {
+  order_id: number | null;
+  network: 'stellar' | 'solana';
+  asset: string;
+  amount: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class PaymentsApi {
+  private readonly http = inject(HttpClient);
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+
+  async list(): Promise<PaymentIntent[]> {
+    this.loading.set(true);
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.get<PaymentIntent[]>(`${API_BASE_URL}/api/payments/intents`),
+      );
+    } catch {
+      this.error.set('Nao foi possivel carregar intencoes de pagamento.');
+      return [];
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async createIntent(input: CreateIntentInput): Promise<PaymentIntent | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.post<PaymentIntent>(`${API_BASE_URL}/api/payments/intents`, input),
+      );
+    } catch {
+      this.error.set('Nao foi possivel criar a cobranca cripto.');
+      return null;
+    }
+  }
+
+  async confirm(intentId: string, txHash: string): Promise<Settlement | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.post<Settlement>(
+          `${API_BASE_URL}/api/payments/intents/${intentId}/confirm`,
+          { tx_hash: txHash },
+        ),
+      );
+    } catch {
+      this.error.set('Nao foi possivel verificar a transacao on-chain.');
+      return null;
+    }
+  }
+}
