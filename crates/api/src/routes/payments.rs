@@ -1,10 +1,11 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use std::str::FromStr;
 use sysagua_crypto::{
-    CryptoPaymentProvider, Network, solana::SolanaProvider, stellar::StellarProvider,
+    CryptoPaymentProvider, Network, PaymentIntent, Settlement, pricing::PriceClient,
+    solana::SolanaProvider, stellar::StellarProvider,
 };
 use uuid::Uuid;
 
@@ -12,7 +13,8 @@ use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
     models::payment::{
-        ConfirmSettlementRequest, CreatePaymentIntentRequest, PaymentIntentRow, SettlementRow,
+        ConfirmSettlementRequest, CreatePaymentIntentRequest, PaymentIntentRow, PriceQuoteQuery,
+        PriceQuoteResponse, ReconcileSummary, SettlementRow,
     },
     state::AppState,
 };
@@ -30,6 +32,58 @@ fn provider_for(network: &Network) -> ApiResult<Box<dyn CryptoPaymentProvider>> 
     }
 }
 
+fn provider_intent(intent: &PaymentIntentRow, network: Network) -> PaymentIntent {
+    PaymentIntent {
+        id: intent.id,
+        network,
+        asset: intent.asset.clone(),
+        amount: intent.amount.clone(),
+        destination_address: intent.destination_address.clone(),
+        reference: intent.reference.clone(),
+        status: intent.status.clone(),
+        created_at: intent.created_at,
+    }
+}
+
+async fn settlement_by_hash(
+    state: &AppState,
+    network: &Network,
+    tx_hash: &str,
+) -> ApiResult<Option<SettlementRow>> {
+    let row = sqlx::query_as::<_, SettlementRow>(
+        "SELECT id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at
+         FROM onchain_settlements WHERE network = $1 AND tx_hash = $2",
+    )
+    .bind(network.as_str())
+    .bind(tx_hash)
+    .fetch_optional(&state.pool)
+    .await?;
+    Ok(row)
+}
+
+pub async fn quote(
+    _auth: AuthUser,
+    Query(q): Query<PriceQuoteQuery>,
+) -> ApiResult<Json<PriceQuoteResponse>> {
+    let asset = q.asset.trim().to_uppercase();
+    if asset.is_empty() {
+        return Err(ApiError::BadRequest("asset is required".into()));
+    }
+    let currency = q.currency.as_deref().unwrap_or("BRL").trim().to_uppercase();
+
+    let client = PriceClient::from_env().map_err(|e| ApiError::Internal(e.to_string()))?;
+    let price = client
+        .quote(&asset, &currency)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    Ok(Json(PriceQuoteResponse {
+        asset,
+        currency,
+        price,
+    }))
+}
+
 pub async fn create_intent(
     State(state): State<AppState>,
     _auth: AuthUser,
@@ -39,10 +93,24 @@ pub async fn create_intent(
     if p.amount <= 0i64 {
         return Err(ApiError::BadRequest("amount must be > 0".into()));
     }
-    let provider = provider_for(&network)?;
+
     let reference = p
         .reference
+        .clone()
         .unwrap_or_else(|| format!("sysagua-{}", Uuid::new_v4()));
+
+    if let Some(existing) = sqlx::query_as::<_, PaymentIntentRow>(
+        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
+         FROM payment_intents WHERE reference = $1",
+    )
+    .bind(&reference)
+    .fetch_optional(&state.pool)
+    .await?
+    {
+        return Ok(Json(existing));
+    }
+
+    let provider = provider_for(&network)?;
     let intent = provider
         .create_intent(p.amount.clone(), &p.asset, &reference)
         .await
@@ -51,6 +119,7 @@ pub async fn create_intent(
     let row = sqlx::query_as::<_, PaymentIntentRow>(
         r#"INSERT INTO payment_intents (id, order_id, network, asset, amount, destination_address, reference, status)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+           ON CONFLICT (reference) DO NOTHING
            RETURNING id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at"#
     )
     .bind(intent.id)
@@ -61,10 +130,21 @@ pub async fn create_intent(
     .bind(&intent.destination_address)
     .bind(&intent.reference)
     .bind(&intent.status)
-    .fetch_one(&state.pool)
+    .fetch_optional(&state.pool)
     .await?;
 
-    Ok(Json(row))
+    if let Some(row) = row {
+        return Ok(Json(row));
+    }
+
+    let existing = sqlx::query_as::<_, PaymentIntentRow>(
+        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
+         FROM payment_intents WHERE reference = $1",
+    )
+    .bind(&intent.reference)
+    .fetch_one(&state.pool)
+    .await?;
+    Ok(Json(existing))
 }
 
 pub async fn list_intents(
@@ -94,36 +174,53 @@ pub async fn confirm_intent(
     Path(id): Path<Uuid>,
     Json(p): Json<ConfirmSettlementRequest>,
 ) -> ApiResult<Json<SettlementRow>> {
-    if p.tx_hash.trim().is_empty() {
+    let tx_hash = p.tx_hash.trim();
+    if tx_hash.is_empty() {
         return Err(ApiError::BadRequest("tx_hash is required".into()));
     }
+
     let intent = sqlx::query_as::<_, PaymentIntentRow>(
         "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1"
     ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
 
     let network =
         Network::from_str(&intent.network).map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    if let Some(existing) = settlement_by_hash(&state, &network, tx_hash).await? {
+        if existing.intent_id != intent.id {
+            return Err(ApiError::Conflict(
+                "tx_hash already used by another intent".into(),
+            ));
+        }
+        return Ok(Json(existing));
+    }
+
+    if intent.status == "confirmed" {
+        return Err(ApiError::Conflict("intent already confirmed".into()));
+    }
+
     let provider = provider_for(&network)?;
-    let provider_intent = sysagua_crypto::PaymentIntent {
-        id: intent.id,
-        network: network.clone(),
-        asset: intent.asset.clone(),
-        amount: intent.amount.clone(),
-        destination_address: intent.destination_address.clone(),
-        reference: intent.reference.clone(),
-        status: intent.status.clone(),
-        created_at: intent.created_at,
-    };
     let settlement = provider
-        .verify_settlement(&provider_intent, &p.tx_hash)
+        .verify_settlement(&provider_intent(&intent, network.clone()), tx_hash)
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
+    let row = persist_settlement(&state, &intent, &network, &settlement).await?;
+    Ok(Json(row))
+}
+
+async fn persist_settlement(
+    state: &AppState,
+    intent: &PaymentIntentRow,
+    network: &Network,
+    settlement: &Settlement,
+) -> ApiResult<SettlementRow> {
     let mut tx = state.pool.begin().await?;
     let row = sqlx::query_as::<_, SettlementRow>(
         r#"INSERT INTO onchain_settlements (intent_id, network, tx_hash, confirmed, raw_status, confirmed_at)
            VALUES ($1,$2,$3,$4,$5,$6)
-           RETURNING id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at"#
+           ON CONFLICT (network, tx_hash) DO NOTHING
+           RETURNING id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at"#,
     )
     .bind(intent.id)
     .bind(network.as_str())
@@ -131,7 +228,7 @@ pub async fn confirm_intent(
     .bind(settlement.confirmed)
     .bind(&settlement.raw_status)
     .bind(settlement.confirmed_at)
-    .fetch_one(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await?;
 
     let new_status = if settlement.confirmed {
@@ -147,9 +244,77 @@ pub async fn confirm_intent(
     .bind(intent.id)
     .execute(&mut *tx)
     .await?;
-    tx.commit().await?;
 
-    Ok(Json(row))
+    let row = match row {
+        Some(row) => row,
+        None => sqlx::query_as::<_, SettlementRow>(
+            "SELECT id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at
+             FROM onchain_settlements WHERE network = $1 AND tx_hash = $2",
+        )
+        .bind(network.as_str())
+        .bind(&settlement.tx_hash)
+        .fetch_one(&mut *tx)
+        .await?,
+    };
+
+    tx.commit().await?;
+    Ok(row)
+}
+
+pub async fn reconcile(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+) -> ApiResult<Json<ReconcileSummary>> {
+    let intents = sqlx::query_as::<_, PaymentIntentRow>(
+        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
+         FROM payment_intents
+         WHERE tx_hash IS NOT NULL AND status IN ('pending', 'failed')
+         ORDER BY updated_at
+         LIMIT 100",
+    )
+    .fetch_all(&state.pool)
+    .await?;
+
+    let mut summary = ReconcileSummary::default();
+    for intent in intents {
+        summary.checked += 1;
+        let Some(tx_hash) = intent.tx_hash.clone() else {
+            summary.skipped += 1;
+            continue;
+        };
+        let network = match Network::from_str(&intent.network) {
+            Ok(network) => network,
+            Err(_) => {
+                summary.skipped += 1;
+                continue;
+            }
+        };
+        let provider = match provider_for(&network) {
+            Ok(provider) => provider,
+            Err(_) => {
+                summary.skipped += 1;
+                continue;
+            }
+        };
+        let settlement = match provider
+            .verify_settlement(&provider_intent(&intent, network.clone()), &tx_hash)
+            .await
+        {
+            Ok(settlement) => settlement,
+            Err(_) => {
+                summary.skipped += 1;
+                continue;
+            }
+        };
+        persist_settlement(&state, &intent, &network, &settlement).await?;
+        if settlement.confirmed {
+            summary.confirmed += 1;
+        } else {
+            summary.failed += 1;
+        }
+    }
+
+    Ok(Json(summary))
 }
 
 #[cfg(test)]
