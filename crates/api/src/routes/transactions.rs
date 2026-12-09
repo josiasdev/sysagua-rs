@@ -1,4 +1,7 @@
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::{Query, State},
+};
 use bigdecimal::BigDecimal;
 use std::str::FromStr;
 
@@ -6,6 +9,7 @@ use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
     models::transaction::{CashierView, CreateTransactionRequest, Transaction},
+    pagination::Pagination,
     state::AppState,
 };
 
@@ -16,10 +20,12 @@ fn zero() -> BigDecimal {
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
+    Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<Transaction>>> {
+    let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Transaction>(
-        "SELECT id, amount, type, payment_method, description, responsible_user_id, order_id, purchase_id, created_at FROM transactions ORDER BY id DESC"
-    ).fetch_all(&state.pool).await?;
+        "SELECT id, amount, type, payment_method, description, responsible_user_id, order_id, purchase_id, created_at FROM transactions ORDER BY id DESC LIMIT $1 OFFSET $2"
+    ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
     Ok(Json(items))
 }
 

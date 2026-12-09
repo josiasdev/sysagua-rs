@@ -16,3 +16,10 @@ pub struct CreateDeliveryPersonRequest {
     pub name: String,
     pub phone: Option<String>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateDeliveryPersonRequest {
+    pub name: Option<String>,
+    pub phone: Option<String>,
+    pub active: Option<bool>,
+}

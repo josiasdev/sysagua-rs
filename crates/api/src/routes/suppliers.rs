@@ -1,22 +1,33 @@
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
+    http::StatusCode,
 };
 
 use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
-    models::supplier::{CreateSupplierRequest, Supplier},
+    models::supplier::{CreateSupplierRequest, Supplier, UpdateSupplierRequest},
+    pagination::Pagination,
     state::AppState,
 };
+
+const SELECT: &str = "SELECT id, social_reason, trade_name, cnpj, phone, state_registration, municipal_registration, active, street, number, neighborhood, city, state FROM suppliers";
 
 pub async fn list(
     State(state): State<AppState>,
     _auth: AuthUser,
+    Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<Supplier>>> {
-    let items = sqlx::query_as::<_, Supplier>(
-        "SELECT id, social_reason, trade_name, cnpj, phone, state_registration, municipal_registration, active, street, number, neighborhood, city, state FROM suppliers ORDER BY id DESC"
-    ).fetch_all(&state.pool).await?;
+    let (limit, offset) = pagination.limit_offset();
+    let items = sqlx::query_as::<_, Supplier>(&format!(
+        "{SELECT} WHERE ($1::text IS NULL OR social_reason ILIKE $1) ORDER BY id DESC LIMIT $2 OFFSET $3"
+    ))
+    .bind(pagination.search())
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(&state.pool)
+    .await?;
     Ok(Json(items))
 }
 
@@ -25,9 +36,11 @@ pub async fn get_by_id(
     _auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Supplier>> {
-    let item = sqlx::query_as::<_, Supplier>(
-        "SELECT id, social_reason, trade_name, cnpj, phone, state_registration, municipal_registration, active, street, number, neighborhood, city, state FROM suppliers WHERE id = $1"
-    ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+    let item = sqlx::query_as::<_, Supplier>(&format!("{SELECT} WHERE id = $1"))
+        .bind(id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     Ok(Json(item))
 }
 
@@ -50,4 +63,56 @@ pub async fn create(
     .bind(&addr.street).bind(&addr.number).bind(&addr.neighborhood).bind(&addr.city).bind(&addr.state)
     .fetch_one(&state.pool).await?;
     Ok(Json(item))
+}
+
+pub async fn update(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<i64>,
+    Json(p): Json<UpdateSupplierRequest>,
+) -> ApiResult<Json<Supplier>> {
+    if let Some(reason) = &p.social_reason
+        && reason.trim().is_empty()
+    {
+        return Err(ApiError::BadRequest("social_reason cannot be empty".into()));
+    }
+    let addr = p.address.unwrap_or_default();
+    let item = sqlx::query_as::<_, Supplier>(
+        r#"UPDATE suppliers SET
+             social_reason = COALESCE($1, social_reason),
+             trade_name = COALESCE($2, trade_name),
+             cnpj = COALESCE($3, cnpj),
+             phone = COALESCE($4, phone),
+             state_registration = COALESCE($5, state_registration),
+             municipal_registration = COALESCE($6, municipal_registration),
+             active = COALESCE($7, active),
+             street = COALESCE($8, street),
+             number = COALESCE($9, number),
+             neighborhood = COALESCE($10, neighborhood),
+             city = COALESCE($11, city),
+             state = COALESCE($12, state)
+           WHERE id = $13
+           RETURNING id, social_reason, trade_name, cnpj, phone, state_registration, municipal_registration, active, street, number, neighborhood, city, state"#
+    )
+    .bind(&p.social_reason).bind(&p.trade_name).bind(&p.cnpj).bind(&p.phone)
+    .bind(&p.state_registration).bind(&p.municipal_registration).bind(p.active)
+    .bind(&addr.street).bind(&addr.number).bind(&addr.neighborhood).bind(&addr.city).bind(&addr.state)
+    .bind(id)
+    .fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+    Ok(Json(item))
+}
+
+pub async fn deactivate(
+    State(state): State<AppState>,
+    _auth: AuthUser,
+    Path(id): Path<i64>,
+) -> ApiResult<StatusCode> {
+    let result = sqlx::query("UPDATE suppliers SET active = false WHERE id = $1")
+        .bind(id)
+        .execute(&state.pool)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }

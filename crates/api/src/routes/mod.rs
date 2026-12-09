@@ -26,24 +26,41 @@ pub fn router() -> Router<AppState> {
         .route("/api/users/me", get(users::me))
         .route("/api/users", get(users::list))
         .route("/api/products", get(products::list).post(products::create))
-        .route("/api/products/{id}", get(products::get_by_id))
+        .route(
+            "/api/products/{id}",
+            get(products::get_by_id)
+                .put(products::update)
+                .delete(products::deactivate),
+        )
         .route(
             "/api/customers",
             get(customers::list).post(customers::create),
         )
-        .route("/api/customers/{id}", get(customers::get_by_id))
+        .route(
+            "/api/customers/{id}",
+            get(customers::get_by_id)
+                .put(customers::update)
+                .delete(customers::deactivate),
+        )
         .route(
             "/api/suppliers",
             get(suppliers::list).post(suppliers::create),
         )
-        .route("/api/suppliers/{id}", get(suppliers::get_by_id))
+        .route(
+            "/api/suppliers/{id}",
+            get(suppliers::get_by_id)
+                .put(suppliers::update)
+                .delete(suppliers::deactivate),
+        )
         .route(
             "/api/delivery-persons",
             get(delivery_persons::list).post(delivery_persons::create),
         )
         .route(
             "/api/delivery-persons/{id}",
-            get(delivery_persons::get_by_id),
+            get(delivery_persons::get_by_id)
+                .put(delivery_persons::update)
+                .delete(delivery_persons::deactivate),
         )
         .route("/api/stock", get(stock::list).post(stock::create))
         .route("/api/stock/movements", post(stock::add_movement))
@@ -53,9 +70,15 @@ pub fn router() -> Router<AppState> {
             "/api/purchases",
             get(purchases::list).post(purchases::create),
         )
-        .route("/api/purchases/{id}", get(purchases::get_by_id))
+        .route(
+            "/api/purchases/{id}",
+            get(purchases::get_by_id).put(purchases::update),
+        )
         .route("/api/orders", get(orders::list).post(orders::create))
-        .route("/api/orders/{id}", get(orders::get_by_id))
+        .route(
+            "/api/orders/{id}",
+            get(orders::get_by_id).put(orders::update),
+        )
         .route(
             "/api/transactions",
             get(transactions::list).post(transactions::create),

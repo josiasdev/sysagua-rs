@@ -54,3 +54,12 @@ pub struct PurchaseView {
     pub purchase: Purchase,
     pub items: Vec<ProductPurchase>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct UpdatePurchaseRequest {
+    pub payment_status: Option<String>,
+    pub payment_method: Option<String>,
+    pub paid_amount: Option<bigdecimal::BigDecimal>,
+    pub description: Option<String>,
+    pub nfe: Option<String>,
+}

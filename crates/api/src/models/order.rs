@@ -53,3 +53,12 @@ pub struct OrderView {
     pub order: Order,
     pub items: Vec<ProductOrder>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateOrderRequest {
+    pub delivery_status: Option<String>,
+    pub payment_status: Option<String>,
+    pub payment_method: Option<String>,
+    pub paid_amount: Option<bigdecimal::BigDecimal>,
+    pub description: Option<String>,
+}

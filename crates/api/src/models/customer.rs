@@ -33,3 +33,12 @@ pub struct CreateCustomerRequest {
     pub cnpj: Option<String>,
     pub address: Option<AddressInput>,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateCustomerRequest {
+    pub name: Option<String>,
+    pub phone: Option<String>,
+    pub cnpj: Option<String>,
+    pub active: Option<bool>,
+    pub address: Option<AddressInput>,
+}
