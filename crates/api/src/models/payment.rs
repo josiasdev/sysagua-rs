@@ -44,3 +44,24 @@ pub struct CreatePaymentIntentRequest {
 pub struct ConfirmSettlementRequest {
     pub tx_hash: String,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct PriceQuoteQuery {
+    pub asset: String,
+    pub currency: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PriceQuoteResponse {
+    pub asset: String,
+    pub currency: String,
+    pub price: BigDecimal,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct ReconcileSummary {
+    pub checked: u32,
+    pub confirmed: u32,
+    pub failed: u32,
+    pub skipped: u32,
+}

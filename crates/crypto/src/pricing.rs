@@ -26,6 +26,18 @@ impl PriceClient {
         }
     }
 
+    pub fn from_env() -> Result<Self, CryptoError> {
+        let base_url = std::env::var("PRICE_API_URL")
+            .map_err(|_| CryptoError::Config("PRICE_API_URL is required".into()))?;
+        if base_url.trim().is_empty() {
+            return Err(CryptoError::Config("PRICE_API_URL is required".into()));
+        }
+        let api_key = std::env::var("PRICE_API_KEY")
+            .ok()
+            .filter(|value| !value.trim().is_empty());
+        Ok(Self::new(base_url, api_key))
+    }
+
     /// Fetches price as 1 `asset` = `price` `currency` from `{base_url}/price?asset=...&currency=...`.
     /// External provider is env-configured; this keeps the adapter generic.
     pub async fn quote(&self, asset: &str, currency: &str) -> Result<BigDecimal, CryptoError> {

@@ -84,6 +84,8 @@ pub fn router() -> Router<AppState> {
             get(transactions::list).post(transactions::create),
         )
         .route("/api/cashier", get(transactions::cashier))
+        .route("/api/payments/quote", get(payments::quote))
+        .route("/api/payments/reconcile", post(payments::reconcile))
         .route(
             "/api/payments/intents",
             get(payments::list_intents).post(payments::create_intent),
