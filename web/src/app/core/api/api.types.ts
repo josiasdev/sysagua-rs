@@ -77,6 +77,33 @@ export interface Settlement {
   created_at: string;
 }
 
+export interface PriceQuote {
+  asset: string;
+  currency: string;
+  price: string;
+  amount_brl: string | null;
+  amount_asset: string | null;
+  label_pt: string;
+}
+
+export interface PixCharge {
+  id: string;
+  amount_brl: string;
+  status: string;
+  status_label_pt: string;
+  copy_paste_code: string;
+  description: string;
+  steps_pt: string[];
+}
+
+export interface PixConfirmation {
+  id: string;
+  confirmed: boolean;
+  status: string;
+  status_label_pt: string;
+}
+
+
 export interface Supplier {
   id: number;
   social_reason: string;

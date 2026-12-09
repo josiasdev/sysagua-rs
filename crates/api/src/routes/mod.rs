@@ -89,6 +89,14 @@ pub fn router() -> Router<AppState> {
         .route("/api/payments/quote", get(payments::quote))
         .route("/api/payments/reconcile", post(payments::reconcile))
         .route(
+            "/api/payments/pix/charge",
+            post(payments::create_pix_charge),
+        )
+        .route(
+            "/api/payments/pix/confirm",
+            post(payments::confirm_pix_charge),
+        )
+        .route(
             "/api/payments/intents",
             get(payments::list_intents).post(payments::create_intent),
         )

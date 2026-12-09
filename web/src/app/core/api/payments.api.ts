@@ -2,7 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { API_BASE_URL } from '../config';
-import { PaymentIntent, Settlement } from './api.types';
+import { PaymentIntent, PixCharge, PixConfirmation, PriceQuote, Settlement } from './api.types';
 
 export interface CreateIntentInput {
   order_id: number | null;
@@ -74,6 +74,49 @@ export class PaymentsApi {
       );
     } catch {
       this.error.set('Nao foi possivel reconciliar as cobrancas.');
+      return null;
+    }
+  }
+
+  async quoteBrl(asset: string, amountBrl: string): Promise<PriceQuote | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.get<PriceQuote>(`${API_BASE_URL}/api/payments/quote`, {
+          params: { asset, currency: 'BRL', amount_brl: amountBrl },
+        }),
+      );
+    } catch {
+      this.error.set('Nao foi possivel calcular a cotacao agora. Voce pode informar o valor manualmente.');
+      return null;
+    }
+  }
+
+  async createPixCharge(amountBrl: string, description?: string): Promise<PixCharge | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.post<PixCharge>(`${API_BASE_URL}/api/payments/pix/charge`, {
+          amount_brl: amountBrl,
+          description: description ?? null,
+        }),
+      );
+    } catch {
+      this.error.set('Nao foi possivel gerar o Pix de teste.');
+      return null;
+    }
+  }
+
+  async confirmPixCharge(chargeId: string): Promise<PixConfirmation | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.post<PixConfirmation>(`${API_BASE_URL}/api/payments/pix/confirm`, {
+          charge_id: chargeId,
+        }),
+      );
+    } catch {
+      this.error.set('Nao foi possivel confirmar o pagamento Pix.');
       return null;
     }
   }

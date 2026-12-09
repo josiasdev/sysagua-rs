@@ -49,6 +49,8 @@ pub struct ConfirmSettlementRequest {
 pub struct PriceQuoteQuery {
     pub asset: String,
     pub currency: Option<String>,
+    pub amount_brl: Option<BigDecimal>,
+    pub amount_asset: Option<BigDecimal>,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +58,39 @@ pub struct PriceQuoteResponse {
     pub asset: String,
     pub currency: String,
     pub price: BigDecimal,
+    pub amount_brl: Option<BigDecimal>,
+    pub amount_asset: Option<BigDecimal>,
+    pub label_pt: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatePixChargeRequest {
+    pub amount_brl: BigDecimal,
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PixChargeResponse {
+    pub id: String,
+    pub amount_brl: BigDecimal,
+    pub status: String,
+    pub status_label_pt: String,
+    pub copy_paste_code: String,
+    pub description: String,
+    pub steps_pt: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ConfirmPixRequest {
+    pub charge_id: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PixConfirmResponse {
+    pub id: String,
+    pub confirmed: bool,
+    pub status: String,
+    pub status_label_pt: String,
 }
 
 #[derive(Debug, Default, Serialize)]
