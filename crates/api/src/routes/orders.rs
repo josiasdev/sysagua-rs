@@ -239,3 +239,125 @@ pub async fn update(
     tx.commit().await?;
     Ok(Json(item))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        auth::jwt::Claims, config::AppConfig, models::order::OrderItemInput, state::AppState,
+    };
+
+    fn test_config() -> AppConfig {
+        AppConfig {
+            database_url: String::new(),
+            jwt_secret: "test-secret".into(),
+            port: 0,
+            cors_allowed_origins: Vec::new(),
+            first_owner_email: None,
+            first_owner_password: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn finishing_order_deducts_stock_and_records_income() {
+        let Ok(url) = std::env::var("DATABASE_URL") else {
+            return;
+        };
+        let pool = sqlx::PgPool::connect(&url).await.expect("database");
+        sqlx::migrate!("./migrations")
+            .run(&pool)
+            .await
+            .expect("migrations");
+
+        let suffix = uuid::Uuid::new_v4();
+        let user_id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO users (name, email, password_hash, status, access)
+             VALUES ('Test', $1, 'hash', 'ACTIVE', 'OWNER') RETURNING id",
+        )
+        .bind(format!("test-{suffix}@example.test"))
+        .fetch_one(&pool)
+        .await
+        .expect("user");
+
+        let product_id: i64 =
+            sqlx::query_scalar("INSERT INTO products (name, unit) VALUES ($1, 'UN') RETURNING id")
+                .bind(format!("product-{suffix}"))
+                .fetch_one(&pool)
+                .await
+                .expect("product");
+
+        sqlx::query("INSERT INTO stock (product_id, initial_quantity) VALUES ($1, 10)")
+            .bind(product_id)
+            .execute(&pool)
+            .await
+            .expect("stock");
+
+        let state = AppState {
+            pool: pool.clone(),
+            config: test_config(),
+        };
+        let claims = Claims {
+            sub: user_id,
+            email: format!("test-{suffix}@example.test"),
+            access: "OWNER".into(),
+            exp: usize::MAX,
+        };
+
+        let created = create(
+            State(state.clone()),
+            AuthUser(claims.clone()),
+            Json(CreateOrderRequest {
+                customer_id: None,
+                delivery_person_id: None,
+                description: Some("integration test".into()),
+                payment_method: Some("PIX".into()),
+                payment_status: Some("PAID".into()),
+                paid_amount: None,
+                items: vec![OrderItemInput {
+                    product_id,
+                    quantity: 3,
+                    unit_price: BigDecimal::from_str("10.00").unwrap(),
+                }],
+            }),
+        )
+        .await
+        .expect("create order");
+
+        let order_id = created.0.order.id;
+
+        let updated = update(
+            State(state.clone()),
+            AuthUser(claims),
+            Path(order_id),
+            Json(crate::models::order::UpdateOrderRequest {
+                delivery_status: Some("FINISHED".into()),
+                payment_status: None,
+                payment_method: None,
+                paid_amount: None,
+                description: None,
+            }),
+        )
+        .await
+        .expect("finish order");
+
+        assert!(updated.0.stock_processed_at.is_some());
+
+        let (initial, entries, withdrawals): (i32, i32, i32) = sqlx::query_as(
+            "SELECT initial_quantity, total_entries, total_withdrawals FROM stock WHERE product_id = $1",
+        )
+        .bind(product_id)
+        .fetch_one(&pool)
+        .await
+        .expect("stock row");
+        assert_eq!(initial + entries - withdrawals, 7);
+
+        let income: BigDecimal = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE order_id = $1 AND type = 'INCOME'",
+        )
+        .bind(order_id)
+        .fetch_one(&pool)
+        .await
+        .expect("income");
+        assert_eq!(income, BigDecimal::from_str("30.00").unwrap());
+    }
+}

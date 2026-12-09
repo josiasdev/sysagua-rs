@@ -19,6 +19,20 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+      - name: Start postgres
+        run: |
+          PGPASSWORD="$(openssl rand -hex 16)"
+          docker run -d --name ci-postgres \
+            -e POSTGRES_PASSWORD="$PGPASSWORD" \
+            -e POSTGRES_DB=sysagua_test \
+            -p 5432:5432 postgres:16
+          echo "DATABASE_URL=postgres://postgres:${PGPASSWORD}@localhost:5432/sysagua_test" >> "$GITHUB_ENV"
+      - name: Wait for postgres
+        run: |
+          for _ in $(seq 1 30); do
+            docker exec ci-postgres pg_isready -U postgres -d sysagua_test && break
+            sleep 1
+          done
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --workspace -- -D warnings
       - run: cargo test --workspace
