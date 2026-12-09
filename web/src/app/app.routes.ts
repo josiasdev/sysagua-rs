@@ -4,8 +4,13 @@ import { LoginPage } from './features/login/login.page';
 import { ShellLayout } from './features/shell/shell.layout';
 import { DashboardPage } from './features/dashboard/dashboard.page';
 import { CustomersPage } from './features/customers/customers.page';
+import { CatalogPage } from './features/catalog/catalog.page';
+import { StockPage } from './features/stock/stock.page';
+import { PurchasesPage } from './features/purchases/purchases.page';
 import { OrdersPage } from './features/orders/orders.page';
+import { CashierPage } from './features/cashier/cashier.page';
 import { PaymentsPage } from './features/payments/payments.page';
+import { UsersPage } from './features/users/users.page';
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage },
@@ -16,8 +21,13 @@ export const routes: Routes = [
     children: [
       { path: '', component: DashboardPage },
       { path: 'customers', component: CustomersPage },
+      { path: 'catalog', component: CatalogPage },
+      { path: 'stock', component: StockPage },
+      { path: 'purchases', component: PurchasesPage },
       { path: 'orders', component: OrdersPage },
+      { path: 'cashier', component: CashierPage },
       { path: 'payments', component: PaymentsPage },
+      { path: 'users', component: UsersPage },
     ],
   },
   { path: '**', redirectTo: '' },

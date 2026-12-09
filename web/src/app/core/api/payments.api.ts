@@ -11,6 +11,13 @@ export interface CreateIntentInput {
   amount: string;
 }
 
+export interface ReconcileSummary {
+  checked: number;
+  confirmed: number;
+  failed: number;
+  skipped: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PaymentsApi {
   private readonly http = inject(HttpClient);
@@ -55,6 +62,18 @@ export class PaymentsApi {
       );
     } catch {
       this.error.set('Nao foi possivel verificar a transacao on-chain.');
+      return null;
+    }
+  }
+
+  async reconcile(): Promise<ReconcileSummary | null> {
+    this.error.set(null);
+    try {
+      return await firstValueFrom(
+        this.http.post<ReconcileSummary>(`${API_BASE_URL}/api/payments/reconcile`, {}),
+      );
+    } catch {
+      this.error.set('Nao foi possivel reconciliar as cobrancas.');
       return null;
     }
   }
