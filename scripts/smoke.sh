@@ -43,4 +43,6 @@ TOKEN="$(curl -sf -X POST "${BASE_URL}/api/auth/login" \
 
 curl -sf "${BASE_URL}/api/users/me" -H "Authorization: Bearer ${TOKEN}" >/dev/null
 
+curl -sf "${BASE_URL}/api/dashboard/summary" -H "Authorization: Bearer ${TOKEN}" >/dev/null
+
 echo "smoke ok"
