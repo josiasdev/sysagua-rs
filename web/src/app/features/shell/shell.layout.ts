@@ -17,10 +17,20 @@ import { AuthService } from '../../core/auth/auth.service';
             class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Dashboard</a>
           <a routerLink="/customers" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
             class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Clientes</a>
+          <a routerLink="/catalog" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
+            class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Cadastros</a>
+          <a routerLink="/stock" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
+            class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Estoque</a>
+          <a routerLink="/purchases" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
+            class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Compras</a>
           <a routerLink="/orders" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
             class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Pedidos</a>
+          <a routerLink="/cashier" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
+            class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Caixa</a>
           <a routerLink="/payments" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
             class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Pagamentos</a>
+          <a routerLink="/users" routerLinkActive="bg-[hsl(var(--muted))] font-medium"
+            class="block rounded-md px-3 py-2 hover:bg-[hsl(var(--muted))]">Usuarios</a>
         </nav>
         <div class="p-2 mt-4 border-t border-[hsl(var(--border))]">
           <button (click)="logout()" class="w-full rounded-md px-3 py-2 text-left text-sm hover:bg-[hsl(var(--muted))]">Sair</button>

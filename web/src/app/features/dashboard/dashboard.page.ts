@@ -21,7 +21,7 @@ import { Component } from '@angular/core';
       <div class="rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 shadow-sm">
         <h2 class="font-medium">Modulos disponiveis</h2>
         <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">
-          Clientes, pedidos e pagamentos cripto (Stellar/Solana) ja estao conectados a API. Estoque e compras entram nas proximas fases.
+          Clientes, cadastros, estoque, compras, pedidos, caixa, usuarios e pagamentos cripto (Stellar/Solana) estao conectados a API.
         </p>
       </div>
     </div>

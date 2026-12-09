@@ -76,3 +76,85 @@ export interface Settlement {
   confirmed_at: string | null;
   created_at: string;
 }
+
+export interface Supplier {
+  id: number;
+  social_reason: string;
+  trade_name: string | null;
+  cnpj: string | null;
+  phone: string | null;
+  state_registration: string | null;
+  municipal_registration: string | null;
+  active: boolean;
+  street: string | null;
+  number: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+}
+
+export interface Stock {
+  id: number;
+  product_id: number;
+  initial_quantity: number;
+  total_entries: number;
+  total_withdrawals: number;
+  current_quantity: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StockHistory {
+  id: number;
+  stock_id: number;
+  responsible_user_id: string | null;
+  type: string;
+  quantity: number;
+  description: string | null;
+  date: string;
+}
+
+export interface Purchase {
+  id: number;
+  supplier_id: number | null;
+  active: boolean;
+  total: string | null;
+  paid_amount: string | null;
+  balance: string | null;
+  payment_method: string | null;
+  payment_status: string | null;
+  description: string | null;
+  nfe: string | null;
+  entry_at: string | null;
+  created_at: string;
+}
+
+export interface Transaction {
+  id: number;
+  amount: string;
+  type: string;
+  payment_method: string | null;
+  description: string;
+  responsible_user_id: string | null;
+  order_id: number | null;
+  purchase_id: number | null;
+  created_at: string;
+}
+
+export interface CashierView {
+  balance: string;
+  transactions: Transaction[];
+}
+
+export interface User {
+  id: string;
+  name: string;
+  surname: string | null;
+  phone: string | null;
+  email: string;
+  status: string;
+  access: string;
+  created_at: string;
+  updated_at: string;
+}
+

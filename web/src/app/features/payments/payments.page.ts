@@ -15,9 +15,20 @@ const ASSETS: Record<'stellar' | 'solana', string[]> = {
   imports: [FormsModule],
   template: `
     <div class="space-y-4">
-      <div>
-        <h1 class="text-2xl font-semibold">Pagamentos cripto</h1>
-        <p class="text-sm text-[hsl(var(--muted-foreground))]">Cobranca e verificacao on-chain (Stellar/Solana).</p>
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-semibold">Pagamentos cripto</h1>
+          <p class="text-sm text-[hsl(var(--muted-foreground))]">Cobranca e verificacao on-chain (Stellar/Solana).</p>
+        </div>
+        <div class="text-right">
+          <button class="rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm font-medium disabled:opacity-60"
+            type="button" [disabled]="reconciling()" (click)="reconcile()">
+            {{ reconciling() ? 'Reconciliando...' : 'Reconciliar pendentes' }}
+          </button>
+          @if (reconcileMessage()) {
+            <p class="mt-1 text-xs text-[hsl(var(--muted-foreground))]">{{ reconcileMessage() }}</p>
+          }
+        </div>
       </div>
 
       <form class="grid gap-3 rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-4 sm:grid-cols-4 shadow-sm"
@@ -137,6 +148,8 @@ export class PaymentsPage implements OnInit {
   readonly selected = signal<PaymentIntent | null>(null);
   readonly saving = signal(false);
   readonly confirming = signal(false);
+  readonly reconciling = signal(false);
+  readonly reconcileMessage = signal('');
   readonly formatCrypto = formatCrypto;
   readonly shortHash = shortHash;
 
@@ -192,5 +205,17 @@ export class PaymentsPage implements OnInit {
     const updated = this.intents().find((i) => i.id === intent.id);
     this.selected.set(updated ?? intent);
     this.txHash.set('');
+  }
+
+  async reconcile(): Promise<void> {
+    if (this.reconciling()) return;
+    this.reconciling.set(true);
+    const summary = await this.api.reconcile();
+    this.reconciling.set(false);
+    if (!summary) return;
+    this.reconcileMessage.set(
+      `${summary.checked} verificadas, ${summary.confirmed} confirmadas, ${summary.failed} falhas, ${summary.skipped} ignoradas.`,
+    );
+    this.intents.set(await this.api.list());
   }
 }
