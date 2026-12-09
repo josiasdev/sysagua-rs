@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCrypto, formatMoney, shortHash } from './format';
+import { formatCrypto, formatMoney, shortHash, statusLabelPt } from './format';
 
 describe('format helpers', () => {
   it('formats money values', () => {
@@ -17,5 +17,12 @@ describe('format helpers', () => {
     expect(shortHash(hash, 4)).toBe('1234...mnop');
     expect(shortHash('abc')).toBe('abc');
     expect(shortHash(null)).toBe('--');
+  });
+
+  it('maps status to pt-BR labels', () => {
+    expect(statusLabelPt('confirmed')).toBe('Confirmado');
+    expect(statusLabelPt('pending')).toBe('Aguardando');
+    expect(statusLabelPt('failed')).toBe('Nao confirmado');
+    expect(statusLabelPt(null)).toBe('--');
   });
 });
