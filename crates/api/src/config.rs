@@ -3,6 +3,9 @@ pub struct AppConfig {
     pub database_url: String,
     pub jwt_secret: String,
     pub port: u16,
+    pub cors_allowed_origins: Vec<String>,
+    pub first_owner_email: Option<String>,
+    pub first_owner_password: Option<String>,
 }
 
 impl AppConfig {
@@ -13,10 +16,21 @@ impl AppConfig {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(8080);
+        let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")
+            .unwrap_or_else(|_| "http://localhost:4200".into())
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        let first_owner_email = std::env::var("FIRST_OWNER_EMAIL").ok();
+        let first_owner_password = std::env::var("FIRST_OWNER_PASSWORD").ok();
         Self {
             database_url,
             jwt_secret,
             port,
+            cors_allowed_origins,
+            first_owner_email,
+            first_owner_password,
         }
     }
 }

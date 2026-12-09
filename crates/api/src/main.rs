@@ -6,9 +6,20 @@ mod models;
 mod routes;
 mod state;
 
-use axum::{Json, Router};
+use axum::{
+    Json, Router,
+    http::{
+        HeaderValue,
+        header::{AUTHORIZATION, CONTENT_TYPE},
+    },
+    middleware,
+};
 use serde::Serialize;
 use std::net::SocketAddr;
+use tower_http::{
+    cors::{Any, CorsLayer},
+    trace::TraceLayer,
+};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::{config::AppConfig, state::AppState};
@@ -26,8 +37,24 @@ pub(crate) async fn health() -> Json<HealthResponse> {
     })
 }
 
+fn cors_layer(origins: &[String]) -> CorsLayer {
+    let parsed: Vec<HeaderValue> = origins.iter().filter_map(|o| o.parse().ok()).collect();
+    CorsLayer::new()
+        .allow_origin(parsed)
+        .allow_methods(Any)
+        .allow_headers([AUTHORIZATION, CONTENT_TYPE])
+}
+
 fn app(state: AppState) -> Router {
-    routes::router().with_state(state)
+    let cors = cors_layer(&state.config.cors_allowed_origins);
+    routes::router()
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            auth::rbac::rbac,
+        ))
+        .layer(TraceLayer::new_for_http())
+        .layer(cors)
+        .with_state(state)
 }
 
 #[tokio::main]
@@ -50,6 +77,15 @@ async fn main() {
         .run(&pool)
         .await
         .expect("migrations failed");
+
+    if let (Some(email), Some(password)) = (&config.first_owner_email, &config.first_owner_password)
+    {
+        match routes::auth::seed_owner(&pool, email, password).await {
+            Ok(true) => tracing::info!("first owner created"),
+            Ok(false) => {}
+            Err(e) => tracing::warn!(error = %e, "could not seed first owner"),
+        }
+    }
 
     let port = config.port;
     let state = AppState { pool, config };
