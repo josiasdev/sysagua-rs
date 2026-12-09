@@ -163,9 +163,9 @@ cd web && npm run lint && npm run test -- --watch=false && npm run build
 
 Este projeto foi desenvolvido por:
 
-| [Cristiano](https://github.com/CristianoMends) | [Rafael](https://github.com/Rafaelleit3) | [Natan](https://github.com/jnatansb) | [Josias](https://github.com/josiasdev) |
-|---|---|---|---|
-| <img src="https://avatars.githubusercontent.com/u/116528159?v=4" width="100px" alt="Foto de perfil de Cristiano Mendes"/> | <img src="https://avatars.githubusercontent.com/u/137407431?v=4" width="100px" alt="Foto de perfil de Rafael"/> | <img src="https://avatars.githubusercontent.com/u/111660222?v=4" width="100px" alt="Foto de perfil de Natan"/> | <img src="https://avatars.githubusercontent.com/u/71450649?v=4" width="100px" alt="Foto de perfil de Josias"/> |
+| [Josias Batista](https://github.com/josiasdev) |
+|---|
+| <img src="https://avatars.githubusercontent.com/u/71450649?v=4" width="100px" alt="Foto de perfil de Josias"/> |
 
 ## 📄 Licença
 
