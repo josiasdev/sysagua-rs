@@ -1,4 +1,5 @@
 pub mod error;
+pub mod pix;
 pub mod pricing;
 pub mod solana;
 pub mod stellar;

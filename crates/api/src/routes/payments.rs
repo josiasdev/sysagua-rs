@@ -4,8 +4,11 @@ use axum::{
 };
 use std::str::FromStr;
 use sysagua_crypto::{
-    CryptoPaymentProvider, Network, PaymentIntent, Settlement, pricing::PriceClient,
-    solana::SolanaProvider, stellar::StellarProvider,
+    CryptoPaymentProvider, Network, PaymentIntent, Settlement,
+    pix::pix_provider_from_env,
+    pricing::{self, PriceClient},
+    solana::SolanaProvider,
+    stellar::StellarProvider,
 };
 use uuid::Uuid;
 
@@ -13,8 +16,9 @@ use crate::{
     auth::jwt::AuthUser,
     error::{ApiError, ApiResult},
     models::payment::{
-        ConfirmSettlementRequest, CreatePaymentIntentRequest, PaymentIntentRow, PriceQuoteQuery,
-        PriceQuoteResponse, ReconcileSummary, SettlementRow,
+        ConfirmPixRequest, ConfirmSettlementRequest, CreatePaymentIntentRequest,
+        CreatePixChargeRequest, PaymentIntentRow, PixChargeResponse, PixConfirmResponse,
+        PriceQuoteQuery, PriceQuoteResponse, ReconcileSummary, SettlementRow,
     },
     state::AppState,
 };
@@ -77,10 +81,79 @@ pub async fn quote(
         .await
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
+    let amount_asset = match (&q.amount_brl, &q.amount_asset) {
+        (Some(brl), None) => Some(
+            pricing::brl_to_asset(brl, &price).map_err(|e| ApiError::BadRequest(e.to_string()))?,
+        ),
+        _ => q.amount_asset.clone(),
+    };
+    let amount_brl = match (&q.amount_brl, &q.amount_asset) {
+        (None, Some(asset_amount)) => Some(
+            pricing::asset_to_brl(asset_amount, &price)
+                .map_err(|e| ApiError::BadRequest(e.to_string()))?,
+        ),
+        _ => q.amount_brl.clone(),
+    };
+
     Ok(Json(PriceQuoteResponse {
         asset,
         currency,
         price,
+        amount_brl,
+        amount_asset,
+        label_pt: "Cotacao aproximada para conversao. O valor final pode variar.".into(),
+    }))
+}
+
+pub async fn create_pix_charge(
+    _auth: AuthUser,
+    Json(p): Json<CreatePixChargeRequest>,
+) -> ApiResult<Json<PixChargeResponse>> {
+    if p.amount_brl <= 0i64 {
+        return Err(ApiError::BadRequest("amount_brl must be > 0".into()));
+    }
+    let provider = pix_provider_from_env().map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let description = p
+        .description
+        .unwrap_or_else(|| "Pagamento SysAgua".to_string());
+    let charge = provider
+        .create_charge(p.amount_brl.clone(), &description)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+
+    Ok(Json(PixChargeResponse {
+        id: charge.id,
+        amount_brl: charge.amount_brl,
+        status: charge.status,
+        status_label_pt: "Aguardando pagamento".into(),
+        copy_paste_code: charge.copy_paste_code,
+        description: charge.description,
+        steps_pt: vec![
+            "1. Copie o codigo Pix.".into(),
+            "2. Pague no app do seu banco.".into(),
+            "3. Volte aqui e toque em 'Ja paguei'.".into(),
+        ],
+    }))
+}
+
+pub async fn confirm_pix_charge(
+    _auth: AuthUser,
+    Json(p): Json<ConfirmPixRequest>,
+) -> ApiResult<Json<PixConfirmResponse>> {
+    let provider = pix_provider_from_env().map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let confirmation = provider
+        .confirm_payment(&p.charge_id)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    Ok(Json(PixConfirmResponse {
+        id: confirmation.id,
+        confirmed: confirmation.confirmed,
+        status: confirmation.status.clone(),
+        status_label_pt: if confirmation.confirmed {
+            "Pagamento confirmado".into()
+        } else {
+            "Aguardando confirmacao".into()
+        },
     }))
 }
 

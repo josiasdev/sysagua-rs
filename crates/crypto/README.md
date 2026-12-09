@@ -18,9 +18,10 @@ O `sysagua-crypto` fornece uma camada de rede-agnóstica para gerar cobranças e
 
 * **Trait `CryptoPaymentProvider`**: `create_intent` e `verify_settlement`.
 * **Adapters**:
-    * `stellar`: consulta Horizon para confirmar transação.
+    * `stellar`: consulta Horizon para confirmar transação (testnet por padrão).
     * `solana`: consulta JSON-RPC para confirmar assinatura.
-* **Pricing**: cliente de cotação (`/price?asset=...&currency=...`) configurado por env.
+* **Pricing**: cliente de cotação (`/price?asset=...&currency=...`) configurado por env, com conversão BRL <-> ativo.
+* **PIX (MVP)**: trait `PixProvider` com `MockPixProvider` para testes/fluxo local (sem cobrança real).
 
 ## ⚙️ Configuração (variáveis de ambiente)
 
