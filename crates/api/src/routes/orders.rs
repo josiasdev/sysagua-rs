@@ -10,6 +10,7 @@ use crate::{
     error::{ApiError, ApiResult},
     models::order::{CreateOrderRequest, Order, OrderView, ProductOrder},
     pagination::Pagination,
+    services::inventory,
     state::AppState,
 };
 
@@ -24,7 +25,7 @@ pub async fn list(
 ) -> ApiResult<Json<Vec<Order>>> {
     let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders ORDER BY id DESC LIMIT $1 OFFSET $2"
+        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders ORDER BY id DESC LIMIT $1 OFFSET $2"
     ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
     Ok(Json(items))
 }
@@ -35,7 +36,7 @@ pub async fn get_by_id(
     Path(id): Path<i64>,
 ) -> ApiResult<Json<OrderView>> {
     let order = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders WHERE id = $1"
+        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders WHERE id = $1"
     ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
     let items = sqlx::query_as::<_, ProductOrder>(
         "SELECT id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 ORDER BY id"
@@ -45,7 +46,7 @@ pub async fn get_by_id(
 
 pub async fn create(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    AuthUser(claims): AuthUser,
     Json(p): Json<CreateOrderRequest>,
 ) -> ApiResult<Json<OrderView>> {
     if p.items.is_empty() {
@@ -58,14 +59,17 @@ pub async fn create(
         }
         total += it.unit_price.clone() * BigDecimal::from(it.quantity);
     }
-    let paid = p.paid_amount.clone().unwrap_or_else(zero);
+    let mut paid = p.paid_amount.clone().unwrap_or_else(zero);
+    if p.payment_status.as_deref() == Some("PAID") && p.paid_amount.is_none() {
+        paid = total.clone();
+    }
     let balance = total.clone() - paid.clone();
 
     let mut tx = state.pool.begin().await?;
     let order = sqlx::query_as::<_, Order>(
         r#"INSERT INTO orders (customer_id, delivery_person_id, total, paid_amount, balance, payment_method, payment_status, description)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at"#
+           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#
     )
     .bind(p.customer_id).bind(p.delivery_person_id).bind(&total).bind(&paid).bind(&balance)
     .bind(&p.payment_method).bind(&p.payment_status).bind(&p.description)
@@ -88,13 +92,28 @@ pub async fn create(
         .await?;
         items.push(row);
     }
+
+    inventory::register_cash(
+        &mut tx,
+        inventory::CashEntry {
+            amount: &paid,
+            kind: "INCOME",
+            payment_method: p.payment_method.as_deref(),
+            description: &format!("Pedido #{}", order.id),
+            user_id: Some(claims.sub),
+            order_id: Some(order.id),
+            purchase_id: None,
+        },
+    )
+    .await?;
+
     tx.commit().await?;
     Ok(Json(OrderView { order, items }))
 }
 
 pub async fn update(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    AuthUser(claims): AuthUser,
     Path(id): Path<i64>,
     Json(p): Json<crate::models::order::UpdateOrderRequest>,
 ) -> ApiResult<Json<Order>> {
@@ -109,30 +128,72 @@ pub async fn update(
         return Err(ApiError::BadRequest("invalid payment_status".into()));
     }
 
+    let mut tx = state.pool.begin().await?;
     let current = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at FROM orders WHERE id = $1",
+        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound)?;
 
-    let paid = p
+    let total = current.total.clone().unwrap_or_else(zero);
+    let previous_paid = current.paid_amount.clone().unwrap_or_else(zero);
+    let mut paid = p
         .paid_amount
         .clone()
-        .or(current.paid_amount)
+        .or(current.paid_amount.clone())
         .unwrap_or_else(zero);
-    let total = current.total.clone().unwrap_or_else(zero);
+    if p.payment_status.as_deref() == Some("PAID") && p.paid_amount.is_none() {
+        paid = total.clone();
+    }
     let balance = total - paid.clone();
-    let finished_at = if p.delivery_status.as_deref() == Some("FINISHED") {
+    let payment_method = p.payment_method.clone().or(current.payment_method.clone());
+
+    let finishing = p.delivery_status.as_deref() == Some("FINISHED");
+    let canceling = p.delivery_status.as_deref() == Some("CANCELED");
+    let should_deduct = finishing && current.stock_processed_at.is_none();
+    let should_restore = canceling && current.stock_processed_at.is_some();
+
+    let items = sqlx::query_as::<_, ProductOrder>(
+        "SELECT id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 ORDER BY id",
+    )
+    .bind(id)
+    .fetch_all(&mut *tx)
+    .await?;
+
+    if should_deduct {
+        for it in &items {
+            inventory::withdraw_stock(
+                &mut tx,
+                it.product_id,
+                it.quantity,
+                Some(claims.sub),
+                &format!("Pedido #{id}"),
+            )
+            .await?;
+        }
+    }
+
+    if should_restore {
+        for it in &items {
+            inventory::add_stock(
+                &mut tx,
+                it.product_id,
+                it.quantity,
+                Some(claims.sub),
+                &format!("Pedido #{id} (cancelamento)"),
+            )
+            .await?;
+        }
+    }
+
+    let stock_processed_at = if finishing {
         Some(chrono::Utc::now())
+    } else if canceling {
+        None
     } else {
-        current.finished_at
-    };
-    let canceled_at = if p.delivery_status.as_deref() == Some("CANCELED") {
-        Some(chrono::Utc::now())
-    } else {
-        current.canceled_at
+        current.stock_processed_at
     };
 
     let item = sqlx::query_as::<_, Order>(
@@ -143,21 +204,38 @@ pub async fn update(
              paid_amount = $4,
              balance = $5,
              description = COALESCE($6, description),
-             finished_at = $7,
-             canceled_at = $8
-           WHERE id = $9
-           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at"#,
+             finished_at = CASE WHEN COALESCE($1, delivery_status) = 'FINISHED' THEN now() ELSE finished_at END,
+             canceled_at = CASE WHEN COALESCE($1, delivery_status) = 'CANCELED' THEN now() ELSE canceled_at END,
+             stock_processed_at = $7
+           WHERE id = $8
+           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#,
     )
     .bind(&p.delivery_status)
     .bind(&p.payment_status)
-    .bind(&p.payment_method)
+    .bind(&payment_method)
     .bind(&paid)
     .bind(&balance)
     .bind(&p.description)
-    .bind(finished_at)
-    .bind(canceled_at)
+    .bind(stock_processed_at)
     .bind(id)
-    .fetch_one(&state.pool)
+    .fetch_one(&mut *tx)
     .await?;
+
+    let delta = paid - previous_paid;
+    inventory::register_cash(
+        &mut tx,
+        inventory::CashEntry {
+            amount: &delta,
+            kind: "INCOME",
+            payment_method: payment_method.as_deref(),
+            description: &format!("Pedido #{id}"),
+            user_id: Some(claims.sub),
+            order_id: Some(id),
+            purchase_id: None,
+        },
+    )
+    .await?;
+
+    tx.commit().await?;
     Ok(Json(item))
 }
