@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod customers;
+pub mod dashboard;
 pub mod delivery_persons;
 pub mod orders;
 pub mod payments;
@@ -25,6 +26,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/login", post(auth::login))
         .route("/api/users/me", get(users::me))
         .route("/api/users", get(users::list))
+        .route("/api/dashboard/summary", get(dashboard::summary))
         .route("/api/products", get(products::list).post(products::create))
         .route(
             "/api/products/{id}",
