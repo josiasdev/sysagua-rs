@@ -36,6 +36,18 @@ services:
     networks:
       - sysagua-network
 
+  web:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: sysagua-web
+    depends_on:
+      - api
+    ports:
+      - "${WEB_PORT:-4200}:80"
+    networks:
+      - sysagua-network
+
 networks:
   sysagua-network:
     driver: bridge
