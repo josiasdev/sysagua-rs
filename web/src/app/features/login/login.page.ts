@@ -9,33 +9,81 @@ import { API_BASE_URL } from '../../core/config';
   selector: 'app-login-page',
   imports: [ReactiveFormsModule],
   template: `
-    <div class="min-h-screen flex items-center justify-center bg-[hsl(var(--muted))] px-4">
-      <div class="w-full max-w-sm rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] p-6 shadow-sm">
-        <h1 class="text-xl font-semibold">SysAgua</h1>
-        <p class="mt-1 text-sm text-[hsl(var(--muted-foreground))]">Acesse sua conta</p>
+    <div class="min-h-screen bg-[hsl(var(--background))] px-4 py-8">
+      <div class="mx-auto grid min-h-[calc(100vh-4rem)] w-full max-w-5xl overflow-hidden rounded-2xl border border-[hsl(var(--border))] bg-white shadow-sm lg:grid-cols-2">
+        <div class="relative flex flex-col justify-between overflow-hidden bg-[hsl(var(--primary))] px-8 py-10 text-white">
+          <div class="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10"></div>
+          <div class="absolute -bottom-10 left-10 h-40 w-40 rounded-full bg-white/10"></div>
+          <div class="relative">
+            <div class="flex items-center gap-3">
+              <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/20">
+                <svg viewBox="0 0 24 24" class="h-6 w-6" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                  <path d="M12 3.5 7 9.2c-3 3.4-3 8.1 0 11.1a7.1 7.1 0 0 0 10 0c3-3 3-7.7 0-11.1L12 3.5Z"/>
+                  <path d="M9 14.2c.4 1.6 1.7 2.6 3.4 2.6"/>
+                </svg>
+              </div>
+              <div>
+                <p class="text-lg font-semibold tracking-tight">SysAgua</p>
+                <p class="text-sm text-white/75">Distribuidora de água e bebidas</p>
+              </div>
+            </div>
 
-        <form class="mt-6 space-y-4" [formGroup]="form" (ngSubmit)="submit()">
-          <label class="block text-sm">
-            <span class="mb-1 block font-medium">Email</span>
-            <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[hsl(var(--primary))]"
-              type="email" formControlName="email" placeholder="voce@empresa.com" />
-          </label>
+            <p class="mt-16 text-3xl font-semibold leading-tight">Controle sua operação com clareza.</p>
+            <p class="mt-4 max-w-sm text-sm leading-6 text-white/80">
+              Estoque, pedidos, caixa e entregas em um painel simples para o dia a dia da sua distribuidora.
+            </p>
+          </div>
 
-          <label class="block text-sm">
-            <span class="mb-1 block font-medium">Senha</span>
-            <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[hsl(var(--primary))]"
-              type="password" formControlName="password" placeholder="********" />
-          </label>
+          <div class="relative mt-10 grid gap-3 text-sm text-white/85">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 4 4 10-9"/></svg>
+              </span>
+              <span>Visão do negócio em tempo real</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/15">
+                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12 4 4 10-9"/></svg>
+              </span>
+              <span>Pagamentos e entregas organizados</span>
+            </div>
+          </div>
+        </div>
 
-          @if (error()) {
-            <p class="text-sm text-[hsl(var(--destructive))]">{{ error() }}</p>
-          }
+        <div class="flex items-center px-6 py-10 sm:px-10">
+          <div class="w-full max-w-sm">
+            <p class="text-xs font-medium uppercase tracking-[0.18em] text-[hsl(var(--primary))]">Acesso ao sistema</p>
+            <h1 class="mt-2 text-2xl font-semibold tracking-tight text-[hsl(var(--foreground))]">Entrar na sua conta</h1>
+            <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Use seu e-mail e senha para acessar o painel.</p>
 
-          <button class="w-full rounded-md bg-[hsl(var(--primary))] px-3 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
-            type="submit" [disabled]="loading() || form.invalid">
-            {{ loading() ? 'Entrando...' : 'Entrar' }}
-          </button>
-        </form>
+            <form class="mt-8 space-y-5" [formGroup]="form" (ngSubmit)="submit()">
+              <label class="block text-sm">
+                <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Email</span>
+                <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
+                  type="email" formControlName="email" placeholder="voce@empresa.com" />
+              </label>
+
+              <label class="block text-sm">
+                <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Senha</span>
+                <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
+                  type="password" formControlName="password" placeholder="Digite sua senha" />
+              </label>
+
+              @if (error()) {
+                <p class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-[hsl(var(--destructive))]">{{ error() }}</p>
+              }
+
+              <button class="w-full rounded-lg bg-[hsl(var(--primary))] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+                type="submit" [disabled]="loading() || form.invalid">
+                {{ loading() ? 'Entrando...' : 'Entrar' }}
+              </button>
+            </form>
+
+            <p class="mt-8 text-xs text-[hsl(var(--muted-foreground))]">
+              Primeiro acesso? O administrador pode criar o usuário OWNER pelas variáveis de ambiente do sistema.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   `,
