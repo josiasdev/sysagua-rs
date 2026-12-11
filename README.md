@@ -1,7 +1,7 @@
 # SysAgua (Rust) - Sistema de Gestão para Distribuidoras
 
 <p align="center">
-  Reescrita do SysAgua em Rust e Angular para gestão de distribuidoras de água e bebidas, com controle de estoque, pedidos, caixa, entregas e pagamentos cripto (Stellar/Solana).
+  SaaS para gestão de distribuidoras de água e bebidas, com controle de estoque, pedidos, caixa, entregas e pagamentos cripto (Stellar/Solana).
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
 
 ## 🎯 Sobre o Projeto
 
-O **SysAgua (Rust)** é um sistema independente para gestão de distribuidoras de água mineral e bebidas. O projeto combina backend em Rust e frontend em Angular, cobrindo operação do negócio e um módulo de pagamentos cripto receive-only.
+O **SysAgua** é um SaaS para gestão de distribuidoras de água mineral e bebidas. O projeto combina backend em Rust e frontend em Angular, cobrindo operação do negócio e um módulo de pagamentos cripto receive-only, com foco em uso 100% online.
 
 A solução é composta por:
 1.  **`crates/api`**: API REST em **Rust (Axum + SQLx)**, com autenticação JWT, RBAC, migrations e regras de negócio.
