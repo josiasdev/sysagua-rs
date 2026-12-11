@@ -4,6 +4,7 @@ import { CatalogApi } from '../../core/api/catalog.api';
 import { OperationsApi } from '../../core/api/operations.api';
 import { Product, Purchase, Supplier } from '../../core/api/api.types';
 import { formatMoney } from '../../core/util/format';
+import { formatBrlInput, parseBrlInput } from '../../core/util/mask';
 
 @Component({
   selector: 'app-purchases-page',
@@ -48,7 +49,7 @@ import { formatMoney } from '../../core/util/format';
         <label class="text-sm">
           <span class="mb-1 block font-medium">Custo unitario</span>
           <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-            name="unitPrice" [(ngModel)]="unitPrice" placeholder="0.00" />
+            name="unitPrice" [ngModel]="unitPrice()" (ngModelChange)="unitPrice.set($event)" (blur)="unitPrice.set(formatBrlInput(unitPrice()))" placeholder="0,00" />
         </label>
 
         <label class="text-sm">
@@ -61,9 +62,10 @@ import { formatMoney } from '../../core/util/format';
         </label>
 
         <label class="text-sm">
-          <span class="mb-1 block font-medium">NFe</span>
+          <span class="mb-1 block font-medium">NF-e (opcional)</span>
           <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-            name="nfe" [(ngModel)]="nfe" placeholder="opcional" />
+            name="nfe" [(ngModel)]="nfe" placeholder="Numero da nota, se houver" />
+          <span class="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">Pode deixar em branco.</span>
         </label>
 
         <div class="sm:col-span-3 flex items-center justify-between gap-3">
@@ -121,6 +123,7 @@ export class PurchasesPage implements OnInit {
   readonly products = signal<Product[]>([]);
   readonly saving = signal(false);
   readonly formatMoney = formatMoney;
+  readonly formatBrlInput = formatBrlInput;
 
   readonly supplierId = signal<number | null>(null);
   readonly productId = signal<number | null>(null);
@@ -146,14 +149,15 @@ export class PurchasesPage implements OnInit {
 
   totalPreview(): string {
     const qty = Number(this.quantity());
-    const price = Number(this.unitPrice());
+    const price = Number(parseBrlInput(this.unitPrice()));
     if (!Number.isFinite(qty) || !Number.isFinite(price)) return '0';
     return (qty * price).toFixed(2);
   }
 
   applyProductPrice(id: number | null): void {
     const product = this.products().find((p) => p.id === id);
-    this.unitPrice.set(product?.cost ?? '');
+    const cost = product?.cost ?? '';
+    this.unitPrice.set(cost ? formatBrlInput(cost) : '');
   }
 
   async create(): Promise<void> {
@@ -169,7 +173,7 @@ export class PurchasesPage implements OnInit {
         {
           product_id: this.productId()!,
           quantity: Number(this.quantity()) || 1,
-          unit_price: this.unitPrice() || '0.00',
+          unit_price: parseBrlInput(this.unitPrice()) || '0.00',
         },
       ],
     });
