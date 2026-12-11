@@ -46,6 +46,14 @@ import { formatCrypto, formatMoney, shortHash, statusLabelPt } from '../../core/
               </p>
             }
           </div>
+          @if (!quote()) {
+            <label class="text-sm">
+              <span class="mb-1 block font-medium">Valor em XLM (manual)</span>
+              <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
+                name="manualAssetAmount" [ngModel]="manualAssetAmount()" (ngModelChange)="manualAssetAmount.set($event)" placeholder="Ex.: 12.5" />
+              <span class="mt-1 block text-xs text-[hsl(var(--muted-foreground))]">Se a cotacao automatica falhar, informe o valor em XLM manualmente.</span>
+            </label>
+          }
           <p class="text-xs text-[hsl(var(--muted-foreground))]">Conversao aproximada (rede Stellar de teste). O valor final pode variar.</p>
 
           <p class="pt-2 font-medium">2. Gerar cobranca</p>
@@ -60,7 +68,7 @@ import { formatCrypto, formatMoney, shortHash, statusLabelPt } from '../../core/
             </select>
           </label>
           <button class="rounded-md bg-[hsl(var(--primary))] px-4 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
-            type="submit" [disabled]="saving() || !amountBrl().trim()">
+            type="submit" [disabled]="saving() || !amountBrl().trim() || (!quote() && !manualAssetAmount().trim())">
             {{ saving() ? 'Gerando...' : 'Gerar cobranca em XLM' }}
           </button>
 
@@ -185,6 +193,7 @@ export class PaymentsPage implements OnInit {
   readonly statusLabelPt = statusLabelPt;
 
   readonly amountBrl = signal('');
+  readonly manualAssetAmount = signal('');
   readonly orderId = signal<number | null>(null);
   readonly txHash = signal('');
 
@@ -217,12 +226,13 @@ export class PaymentsPage implements OnInit {
     if (!this.quote()) {
       this.quote.set(await this.api.quoteBrl('XLM', amount));
     }
-    const assetAmount = this.quote()?.amount_asset;
+    const assetAmount = this.quote()?.amount_asset || this.normalizeAmount(this.manualAssetAmount());
     if (!assetAmount) {
       this.saving.set(false);
-      this.api.error.set('Nao foi possivel calcular a cotacao. Tente novamente.');
+      this.api.error.set('Nao foi possivel calcular a cotacao. Informe o valor em XLM manualmente.');
       return;
     }
+    this.api.error.set(null);
     const created = await this.api.createIntent({
       order_id: this.orderId(),
       network: 'stellar',
@@ -233,6 +243,7 @@ export class PaymentsPage implements OnInit {
     if (!created) return;
     this.selected.set(created);
     this.txHash.set('');
+    this.manualAssetAmount.set('');
     this.intents.set(await this.api.list());
   }
 
