@@ -12,7 +12,7 @@ pub async fn me(
     AuthUser(claims): AuthUser,
 ) -> ApiResult<Json<UserView>> {
     let user = sqlx::query_as::<_, User>(
-        r#"SELECT id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
+        r#"SELECT id, company_id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
            FROM users WHERE id = $1"#,
     )
     .bind(claims.sub)
@@ -26,7 +26,7 @@ pub async fn list(
     _auth: AuthUser,
 ) -> ApiResult<Json<Vec<UserView>>> {
     let users = sqlx::query_as::<_, User>(
-        r#"SELECT id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
+        r#"SELECT id, company_id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
            FROM users ORDER BY created_at DESC"#,
     )
     .fetch_all(&state.pool)

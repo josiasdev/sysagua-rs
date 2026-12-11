@@ -53,10 +53,28 @@ import { API_BASE_URL } from '../../core/config';
         <div class="flex items-center px-6 py-10 sm:px-10">
           <div class="w-full max-w-sm">
             <p class="text-xs font-medium uppercase tracking-[0.18em] text-[hsl(var(--primary))]">Acesso ao sistema</p>
-            <h1 class="mt-2 text-2xl font-semibold tracking-tight text-[hsl(var(--foreground))]">Entrar na sua conta</h1>
-            <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">Use seu e-mail e senha para acessar o painel.</p>
+            <h1 class="mt-2 text-2xl font-semibold tracking-tight text-[hsl(var(--foreground))]">
+              {{ mode() === 'login' ? 'Entrar na sua conta' : 'Criar conta da sua empresa' }}
+            </h1>
+            <p class="mt-2 text-sm text-[hsl(var(--muted-foreground))]">
+              {{ mode() === 'login' ? 'Use seu e-mail e senha para acessar o painel.' : 'Comece grátis: cadastre sua distribuidora em poucos passos.' }}
+            </p>
 
             <form class="mt-8 space-y-5" [formGroup]="form" (ngSubmit)="submit()">
+              @if (mode() === 'signup') {
+                <label class="block text-sm">
+                  <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Nome da empresa</span>
+                  <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
+                    type="text" formControlName="company_name" placeholder="Minha Distribuidora" />
+                </label>
+
+                <label class="block text-sm">
+                  <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Seu nome</span>
+                  <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
+                    type="text" formControlName="name" placeholder="Seu nome" />
+                </label>
+              }
+
               <label class="block text-sm">
                 <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Email</span>
                 <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
@@ -66,7 +84,7 @@ import { API_BASE_URL } from '../../core/config';
               <label class="block text-sm">
                 <span class="mb-1.5 block font-medium text-[hsl(var(--foreground))]">Senha</span>
                 <input class="w-full rounded-lg border border-[hsl(var(--border))] bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-[hsl(var(--primary))] focus:ring-4 focus:ring-[hsl(var(--primary-soft))]"
-                  type="password" formControlName="password" placeholder="Digite sua senha" />
+                  type="password" formControlName="password" [placeholder]="mode() === 'signup' ? 'Mínimo 8 caracteres' : 'Digite sua senha'" />
               </label>
 
               @if (error()) {
@@ -74,13 +92,16 @@ import { API_BASE_URL } from '../../core/config';
               }
 
               <button class="w-full rounded-lg bg-[hsl(var(--primary))] px-4 py-2.5 text-sm font-medium text-white shadow-sm transition hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
-                type="submit" [disabled]="loading() || form.invalid">
-                {{ loading() ? 'Entrando...' : 'Entrar' }}
+                type="submit" [disabled]="loading() || (mode() === 'login' && form.invalid)">
+                {{ loading() ? (mode() === 'login' ? 'Entrando...' : 'Criando conta...') : (mode() === 'login' ? 'Entrar' : 'Criar minha empresa') }}
               </button>
             </form>
 
-            <p class="mt-8 text-xs text-[hsl(var(--muted-foreground))]">
-              Primeiro acesso? O administrador pode criar o usuário OWNER pelas variáveis de ambiente do sistema.
+            <p class="mt-6 text-sm text-[hsl(var(--muted-foreground))]">
+              {{ mode() === 'login' ? 'Ainda não usa o SysAgua?' : 'Já tem uma conta?' }}
+              <button type="button" class="font-medium text-[hsl(var(--primary))] underline-offset-2 hover:underline" (click)="toggleMode()">
+                {{ mode() === 'login' ? 'Criar conta da minha empresa' : 'Entrar' }}
+              </button>
             </p>
           </div>
         </div>
@@ -96,18 +117,58 @@ export class LoginPage {
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly mode = signal<'login' | 'signup'>('login');
 
   readonly form = this.fb.nonNullable.group({
+    company_name: [''],
+    name: [''],
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(6)]],
   });
 
-  submit(): void {
-    if (this.form.invalid || this.loading()) return;
-    this.loading.set(true);
+  toggleMode(): void {
+    this.mode.set(this.mode() === 'login' ? 'signup' : 'login');
     this.error.set(null);
+  }
+
+  submit(): void {
+    if (this.loading()) return;
+    this.error.set(null);
+
+    if (this.mode() === 'signup') {
+      const v = this.form.getRawValue();
+      if (!v.company_name.trim() || !v.name.trim() || !v.email.trim() || v.password.length < 8) {
+        this.error.set('Preencha empresa, nome, email e senha (mínimo 8 caracteres).');
+        return;
+      }
+      this.loading.set(true);
+      this.http
+        .post<{ token: string }>(`${API_BASE_URL}/api/auth/signup`, {
+          company_name: v.company_name.trim(),
+          name: v.name.trim(),
+          email: v.email.trim(),
+          password: v.password,
+        })
+        .subscribe({
+          next: (res) => {
+            this.auth.setToken(res.token);
+            void this.router.navigateByUrl('/');
+          },
+          error: () => {
+            this.error.set('Não foi possível criar a conta. Verifique os dados.');
+            this.loading.set(false);
+          },
+        });
+      return;
+    }
+
+    if (this.form.controls.email.invalid || this.form.controls.password.invalid) return;
+    this.loading.set(true);
     this.http
-      .post<{ token: string }>(`${API_BASE_URL}/api/auth/login`, this.form.getRawValue())
+      .post<{ token: string }>(`${API_BASE_URL}/api/auth/login`, {
+        email: this.form.controls.email.value,
+        password: this.form.controls.password.value,
+      })
       .subscribe({
         next: (res) => {
           this.auth.setToken(res.token);

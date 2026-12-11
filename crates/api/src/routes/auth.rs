@@ -6,7 +6,7 @@ use crate::{
         password::{hash_password, verify_password},
     },
     error::{ApiError, ApiResult},
-    models::user::{CreateUserRequest, LoginRequest, User, UserView},
+    models::user::{CreateUserRequest, LoginRequest, SignupRequest, User, UserView},
     state::AppState,
 };
 
@@ -29,7 +29,7 @@ pub async fn register(
         r#"
         INSERT INTO users (name, surname, phone, email, password_hash, status, access)
         VALUES ($1, $2, $3, $4, $5, 'ACTIVE', $6)
-        RETURNING id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
+        RETURNING id, company_id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
         "#,
     )
     .bind(&payload.name)
@@ -49,7 +49,7 @@ pub async fn login(
     Json(payload): Json<LoginRequest>,
 ) -> ApiResult<Json<TokenResponse>> {
     let user = sqlx::query_as::<_, User>(
-        r#"SELECT id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
+        r#"SELECT id, company_id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
            FROM users WHERE email = $1"#,
     )
     .bind(payload.email.to_lowercase())
@@ -64,7 +64,13 @@ pub async fn login(
         return Err(ApiError::Unauthorized);
     }
 
-    let token = create_token(user.id, &user.email, &user.access, &state.config.jwt_secret)?;
+    let token = create_token(
+        user.id,
+        &user.email,
+        &user.access,
+        user.company_id,
+        &state.config.jwt_secret,
+    )?;
     Ok(Json(TokenResponse { token }))
 }
 
@@ -80,14 +86,73 @@ pub async fn seed_owner(pool: &sqlx::PgPool, email: &str, password: &str) -> Api
             "FIRST_OWNER_PASSWORD must have at least 8 chars".into(),
         ));
     }
+    let company_id: uuid::Uuid = sqlx::query_scalar(
+        r#"INSERT INTO companies (name, status) VALUES ('SysAgua', 'ACTIVE') RETURNING id"#,
+    )
+    .fetch_one(pool)
+    .await?;
     let password_hash = hash_password(password)?;
     sqlx::query(
-        r#"INSERT INTO users (name, email, password_hash, status, access)
-           VALUES ('Owner', $1, $2, 'ACTIVE', 'OWNER')"#,
+        r#"INSERT INTO users (company_id, name, email, password_hash, status, access)
+           VALUES ($1, 'Owner', $2, $3, 'ACTIVE', 'OWNER')"#,
     )
+    .bind(company_id)
     .bind(email.to_lowercase())
     .bind(password_hash)
     .execute(pool)
     .await?;
     Ok(true)
+}
+
+pub async fn signup(
+    State(state): State<AppState>,
+    Json(payload): Json<SignupRequest>,
+) -> ApiResult<Json<TokenResponse>> {
+    if payload.company_name.trim().is_empty()
+        || payload.name.trim().is_empty()
+        || payload.email.trim().is_empty()
+        || payload.password.len() < 8
+    {
+        return Err(ApiError::BadRequest(
+            "invalid company_name/name/email/password (min 8 chars)".into(),
+        ));
+    }
+
+    let company_id: uuid::Uuid = sqlx::query_scalar(
+        r#"INSERT INTO companies (name, phone, status) VALUES ($1, $2, 'ACTIVE') RETURNING id"#,
+    )
+    .bind(payload.company_name.trim())
+    .bind(
+        payload
+            .phone
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty()),
+    )
+    .fetch_one(&state.pool)
+    .await?;
+
+    let password_hash = hash_password(&payload.password)?;
+    let user = sqlx::query_as::<_, User>(
+        r#"
+        INSERT INTO users (company_id, name, email, password_hash, status, access)
+        VALUES ($1, $2, $3, $4, 'ACTIVE', 'OWNER')
+        RETURNING id, company_id, name, surname, phone, email, password_hash, status, access, created_at, updated_at
+        "#,
+    )
+    .bind(company_id)
+    .bind(payload.name.trim())
+    .bind(payload.email.to_lowercase())
+    .bind(password_hash)
+    .fetch_one(&state.pool)
+    .await?;
+
+    let token = create_token(
+        user.id,
+        &user.email,
+        &user.access,
+        user.company_id,
+        &state.config.jwt_secret,
+    )?;
+    Ok(Json(TokenResponse { token }))
 }

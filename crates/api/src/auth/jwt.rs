@@ -14,6 +14,8 @@ pub struct Claims {
     pub sub: Uuid,
     pub email: String,
     pub access: String,
+    #[serde(default)]
+    pub company_id: Option<Uuid>,
     pub exp: usize,
 }
 
@@ -26,6 +28,7 @@ pub fn create_token(
     user_id: Uuid,
     email: &str,
     access: &str,
+    company_id: Option<Uuid>,
     secret: &str,
 ) -> Result<String, ApiError> {
     let exp = (Utc::now() + Duration::hours(8)).timestamp() as usize;
@@ -33,6 +36,7 @@ pub fn create_token(
         sub: user_id,
         email: email.to_string(),
         access: access.to_string(),
+        company_id,
         exp,
     };
     encode(
