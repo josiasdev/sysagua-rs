@@ -6,6 +6,7 @@ pub mod payment;
 pub mod product;
 pub mod purchase;
 pub mod stock;
+pub mod subscription;
 pub mod supplier;
 pub mod transaction;
 pub mod user;

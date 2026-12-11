@@ -147,6 +147,10 @@ pub async fn signup(
     .fetch_one(&state.pool)
     .await?;
 
+    if let Some(company_id) = user.company_id {
+        let _ = crate::routes::billing::ensure_trial_for_company(&state.pool, company_id).await;
+    }
+
     let token = create_token(
         user.id,
         &user.email,

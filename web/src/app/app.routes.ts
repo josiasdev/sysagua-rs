@@ -11,6 +11,7 @@ import { OrdersPage } from './features/orders/orders.page';
 import { CashierPage } from './features/cashier/cashier.page';
 import { PaymentsPage } from './features/payments/payments.page';
 import { UsersPage } from './features/users/users.page';
+import { BillingPage } from './features/billing/billing.page';
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage },
@@ -28,6 +29,7 @@ export const routes: Routes = [
       { path: 'cashier', component: CashierPage },
       { path: 'payments', component: PaymentsPage },
       { path: 'users', component: UsersPage },
+      { path: 'billing', component: BillingPage },
     ],
   },
   { path: '**', redirectTo: '' },

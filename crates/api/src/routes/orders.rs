@@ -265,6 +265,8 @@ mod tests {
             cors_allowed_origins: Vec::new(),
             first_owner_email: None,
             first_owner_password: None,
+            billing_provider: "mock".into(),
+            billing_webhook_token: None,
         }
     }
 

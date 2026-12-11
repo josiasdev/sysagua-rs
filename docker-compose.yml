@@ -42,6 +42,10 @@ services:
       PIX_PROVIDER: ${PIX_PROVIDER:-mock}
       PIX_API_URL: ${PIX_API_URL:-}
       PIX_API_KEY: ${PIX_API_KEY:-}
+      BILLING_PROVIDER: ${BILLING_PROVIDER:-mock}
+      ASAAS_API_URL: ${ASAAS_API_URL:-}
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      BILLING_WEBHOOK_TOKEN: ${BILLING_WEBHOOK_TOKEN:-}
     depends_on:
       db:
         condition: service_healthy
