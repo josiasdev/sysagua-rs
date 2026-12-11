@@ -4,6 +4,7 @@ import { CatalogApi } from '../../core/api/catalog.api';
 import { OperationsApi } from '../../core/api/operations.api';
 import { DeliveryPerson, Product, Supplier } from '../../core/api/api.types';
 import { formatMoney } from '../../core/util/format';
+import { digitsOnly, formatCnpj, formatPhone, isValidCnpj } from '../../core/util/mask';
 
 @Component({
   selector: 'app-catalog-page',
@@ -36,8 +37,12 @@ import { formatMoney } from '../../core/util/format';
           </label>
           <label class="text-sm">
             <span class="mb-1 block font-medium">Unidade</span>
-            <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-              name="productUnit" [(ngModel)]="productUnit" placeholder="UN" />
+            <select class="w-full rounded-md border border-[hsl(var(--border))] bg-white px-3 py-2 text-sm"
+              name="productUnit" [(ngModel)]="productUnit">
+              @for (unit of units; track unit) {
+                <option [value]="unit">{{ unit }}</option>
+              }
+            </select>
           </label>
           <div class="sm:col-span-5">
             <button class="rounded-md bg-[hsl(var(--primary))] px-4 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
@@ -84,18 +89,21 @@ import { formatMoney } from '../../core/util/format';
           <label class="text-sm">
             <span class="mb-1 block font-medium">CNPJ</span>
             <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-              name="supplierCnpj" [(ngModel)]="supplierCnpj" />
+              name="supplierCnpj" [ngModel]="supplierCnpj()" (ngModelChange)="supplierCnpj.set(formatCnpj($event))" placeholder="00.000.000/0000-00" />
           </label>
           <label class="text-sm">
             <span class="mb-1 block font-medium">Telefone</span>
             <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-              name="supplierPhone" [(ngModel)]="supplierPhone" />
+              name="supplierPhone" [ngModel]="supplierPhone()" (ngModelChange)="supplierPhone.set(formatPhone($event))" placeholder="(99) 99999-9999" />
           </label>
           <div class="sm:col-span-4">
             <button class="rounded-md bg-[hsl(var(--primary))] px-4 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
               type="submit" [disabled]="!supplierName().trim()">Cadastrar fornecedor</button>
           </div>
         </form>
+        @if (supplierError()) {
+          <p class="text-sm text-[hsl(var(--destructive))]">{{ supplierError() }}</p>
+        }
         <div class="overflow-hidden rounded-lg border border-[hsl(var(--border))] bg-[hsl(var(--card))] shadow-sm">
           <table class="w-full text-left text-sm">
             <thead class="bg-[hsl(var(--muted))] text-[hsl(var(--muted-foreground))]">
@@ -112,8 +120,8 @@ import { formatMoney } from '../../core/util/format';
                 <tr class="border-t border-[hsl(var(--border))]">
                   <td class="px-4 py-2">{{ supplier.id }}</td>
                   <td class="px-4 py-2 font-medium">{{ supplier.social_reason }}</td>
-                  <td class="px-4 py-2">{{ supplier.cnpj || '--' }}</td>
-                  <td class="px-4 py-2">{{ supplier.phone || '--' }}</td>
+                  <td class="px-4 py-2">{{ supplier.cnpj ? formatCnpj(supplier.cnpj) : '--' }}</td>
+                  <td class="px-4 py-2">{{ supplier.phone ? formatPhone(supplier.phone) : '--' }}</td>
                   <td class="px-4 py-2">{{ supplier.active ? 'Ativo' : 'Inativo' }}</td>
                 </tr>
               } @empty {
@@ -136,7 +144,7 @@ import { formatMoney } from '../../core/util/format';
           <label class="text-sm">
             <span class="mb-1 block font-medium">Telefone</span>
             <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm"
-              name="deliveryPhone" [(ngModel)]="deliveryPhone" />
+              name="deliveryPhone" [ngModel]="deliveryPhone()" (ngModelChange)="deliveryPhone.set(formatPhone($event))" placeholder="(99) 99999-9999" />
           </label>
           <div class="flex items-end">
             <button class="rounded-md bg-[hsl(var(--primary))] px-4 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
@@ -158,7 +166,7 @@ import { formatMoney } from '../../core/util/format';
                 <tr class="border-t border-[hsl(var(--border))]">
                   <td class="px-4 py-2">{{ person.id }}</td>
                   <td class="px-4 py-2 font-medium">{{ person.name }}</td>
-                  <td class="px-4 py-2">{{ person.phone || '--' }}</td>
+                  <td class="px-4 py-2">{{ person.phone ? formatPhone(person.phone) : '--' }}</td>
                   <td class="px-4 py-2">{{ person.active ? 'Ativo' : 'Inativo' }}</td>
                 </tr>
               } @empty {
@@ -179,6 +187,9 @@ export class CatalogPage implements OnInit {
   readonly suppliers = signal<Supplier[]>([]);
   readonly deliveryPersons = signal<DeliveryPerson[]>([]);
   readonly formatMoney = formatMoney;
+  readonly formatPhone = formatPhone;
+  readonly formatCnpj = formatCnpj;
+  readonly units = ['UN', 'CX', 'PCT', 'L', 'ML', 'KG', 'G', 'GALÃO'];
 
   readonly productName = signal('');
   readonly productPrice = signal('');
@@ -188,6 +199,7 @@ export class CatalogPage implements OnInit {
   readonly supplierName = signal('');
   readonly supplierCnpj = signal('');
   readonly supplierPhone = signal('');
+  readonly supplierError = signal('');
 
   readonly deliveryName = signal('');
   readonly deliveryPhone = signal('');
@@ -224,10 +236,16 @@ export class CatalogPage implements OnInit {
 
   async createSupplier(): Promise<void> {
     if (!this.supplierName().trim()) return;
+    const cnpj = digitsOnly(this.supplierCnpj());
+    if (cnpj && !isValidCnpj(cnpj)) {
+      this.supplierError.set('CNPJ do fornecedor inválido. Confira os números.');
+      return;
+    }
+    this.supplierError.set('');
     const created = await this.operations.createSupplier({
       social_reason: this.supplierName().trim(),
-      cnpj: this.supplierCnpj().trim() || null,
-      phone: this.supplierPhone().trim() || null,
+      cnpj: cnpj || null,
+      phone: digitsOnly(this.supplierPhone()) || null,
     });
     if (!created) return;
     this.supplierName.set('');
@@ -240,7 +258,7 @@ export class CatalogPage implements OnInit {
     if (!this.deliveryName().trim()) return;
     const created = await this.catalog.createDeliveryPerson({
       name: this.deliveryName().trim(),
-      phone: this.deliveryPhone().trim() || null,
+      phone: digitsOnly(this.deliveryPhone()) || null,
     });
     if (!created) return;
     this.deliveryName.set('');

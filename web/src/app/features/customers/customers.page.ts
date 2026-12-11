@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CustomersApi } from '../../core/api/customers.api';
 import { Customer } from '../../core/api/api.types';
+import { digitsOnly, formatCnpj, formatPhone, isValidCnpj } from '../../core/util/mask';
 
 @Component({
   selector: 'app-customers-page',
@@ -23,12 +24,12 @@ import { Customer } from '../../core/api/api.types';
         <label class="text-sm">
           <span class="mb-1 block font-medium">Telefone</span>
           <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[hsl(var(--primary))]"
-            name="phone" [(ngModel)]="phone" placeholder="85999990000" />
+            name="phone" [ngModel]="phone()" (ngModelChange)="phone.set(formatPhone($event))" placeholder="(99) 99999-9999" />
         </label>
         <label class="text-sm">
           <span class="mb-1 block font-medium">CNPJ</span>
           <input class="w-full rounded-md border border-[hsl(var(--border))] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[hsl(var(--primary))]"
-            name="cnpj" [(ngModel)]="cnpj" placeholder="opcional" />
+            name="cnpj" [ngModel]="cnpj()" (ngModelChange)="cnpj.set(formatCnpj($event))" placeholder="00.000.000/0000-00 (opcional)" />
         </label>
         <div class="sm:col-span-4">
           <button class="rounded-md bg-[hsl(var(--primary))] px-4 py-2 text-sm font-medium text-[hsl(var(--primary-foreground))] disabled:opacity-60"
@@ -38,6 +39,9 @@ import { Customer } from '../../core/api/api.types';
         </div>
       </form>
 
+      @if (formError()) {
+        <p class="text-sm text-[hsl(var(--destructive))]">{{ formError() }}</p>
+      }
       @if (api.error()) {
         <p class="text-sm text-[hsl(var(--destructive))]">{{ api.error() }}</p>
       }
@@ -58,8 +62,8 @@ import { Customer } from '../../core/api/api.types';
               <tr class="border-t border-[hsl(var(--border))]">
                 <td class="px-4 py-2">{{ customer.id }}</td>
                 <td class="px-4 py-2 font-medium">{{ customer.name }}</td>
-                <td class="px-4 py-2">{{ customer.phone || '--' }}</td>
-                <td class="px-4 py-2">{{ customer.cnpj || '--' }}</td>
+                <td class="px-4 py-2">{{ customer.phone ? formatPhone(customer.phone) : '--' }}</td>
+                <td class="px-4 py-2">{{ customer.cnpj ? formatCnpj(customer.cnpj) : '--' }}</td>
                 <td class="px-4 py-2">{{ customer.active ? 'Ativo' : 'Inativo' }}</td>
               </tr>
             } @empty {
@@ -83,6 +87,9 @@ export class CustomersPage implements OnInit {
   readonly name = signal('');
   readonly phone = signal('');
   readonly cnpj = signal('');
+  readonly formError = signal('');
+  readonly formatPhone = formatPhone;
+  readonly formatCnpj = formatCnpj;
 
   ngOnInit(): void {
     void this.load();
@@ -94,11 +101,17 @@ export class CustomersPage implements OnInit {
 
   async create(): Promise<void> {
     if (!this.name().trim() || this.saving()) return;
+    const cnpj = digitsOnly(this.cnpj());
+    if (cnpj && !isValidCnpj(cnpj)) {
+      this.formError.set('CNPJ inválido. Confira os números.');
+      return;
+    }
+    this.formError.set('');
     this.saving.set(true);
     const created = await this.api.create({
       name: this.name().trim(),
-      phone: this.phone().trim() || null,
-      cnpj: this.cnpj().trim() || null,
+      phone: digitsOnly(this.phone()) || null,
+      cnpj: cnpj || null,
     });
     this.saving.set(false);
     if (!created) return;
