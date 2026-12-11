@@ -28,6 +28,20 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sysagua_db}
       JWT_SECRET: ${JWT_SECRET:?required}
       RUST_LOG: ${RUST_LOG:-info}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:4205}
+      FIRST_OWNER_EMAIL: ${FIRST_OWNER_EMAIL:-}
+      FIRST_OWNER_PASSWORD: ${FIRST_OWNER_PASSWORD:-}
+      STELLAR_NETWORK: ${STELLAR_NETWORK:-testnet}
+      STELLAR_HORIZON_URL: ${STELLAR_HORIZON_URL:-https://horizon-testnet.stellar.org}
+      STELLAR_TREASURY_ADDRESS: ${STELLAR_TREASURY_ADDRESS:-}
+      SOLANA_NETWORK: ${SOLANA_NETWORK:-devnet}
+      SOLANA_RPC_URL: ${SOLANA_RPC_URL:-https://api.devnet.solana.com}
+      SOLANA_TREASURY_ADDRESS: ${SOLANA_TREASURY_ADDRESS:-}
+      PRICE_API_URL: ${PRICE_API_URL:-}
+      PRICE_API_KEY: ${PRICE_API_KEY:-}
+      PIX_PROVIDER: ${PIX_PROVIDER:-mock}
+      PIX_API_URL: ${PIX_API_URL:-}
+      PIX_API_KEY: ${PIX_API_KEY:-}
     depends_on:
       db:
         condition: service_healthy
