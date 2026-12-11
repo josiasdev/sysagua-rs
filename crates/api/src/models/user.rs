@@ -6,6 +6,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct User {
     pub id: Uuid,
+    pub company_id: Option<Uuid>,
     pub name: String,
     pub surname: Option<String>,
     pub phone: Option<String>,
@@ -33,9 +34,19 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct SignupRequest {
+    pub company_name: String,
+    pub name: String,
+    pub email: String,
+    pub password: String,
+    pub phone: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct UserView {
     pub id: Uuid,
+    pub company_id: Option<Uuid>,
     pub name: String,
     pub surname: Option<String>,
     pub phone: Option<String>,
@@ -48,6 +59,7 @@ impl From<User> for UserView {
     fn from(u: User) -> Self {
         Self {
             id: u.id,
+            company_id: u.company_id,
             name: u.name,
             surname: u.surname,
             phone: u.phone,

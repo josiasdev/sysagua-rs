@@ -1,3 +1,4 @@
+pub mod company;
 pub mod customer;
 pub mod delivery_person;
 pub mod order;
