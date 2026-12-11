@@ -22,7 +22,7 @@ describe('LoginPage', () => {
     const router = TestBed.inject(Router);
     const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
 
-    component.form.setValue({ email: 'user@test.com', password: 'secret1' });
+    component.form.setValue({ company_name: '', name: '', email: 'user@test.com', password: 'secret1' });
     component.submit();
 
     const req = http.expectOne((r) => r.url.endsWith('/api/auth/login'));
@@ -40,7 +40,7 @@ describe('LoginPage', () => {
     const component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
 
-    component.form.setValue({ email: 'user@test.com', password: 'wrongpass' });
+    component.form.setValue({ company_name: '', name: '', email: 'user@test.com', password: 'wrongpass' });
     component.submit();
 
     const req = http.expectOne((r) => r.url.endsWith('/api/auth/login'));
@@ -48,6 +48,33 @@ describe('LoginPage', () => {
 
     expect(component.error()).toBe('Falha no login. Verifique suas credenciais.');
     expect(component.loading()).toBe(false);
+    http.verify();
+  });
+
+  it('signs up company owner and stores token', async () => {
+    const fixture = TestBed.createComponent(LoginPage);
+    const component = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    const auth = TestBed.inject(AuthService);
+    const router = TestBed.inject(Router);
+    const nav = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    component.toggleMode();
+    component.form.setValue({
+      company_name: 'Minha Distribuidora',
+      name: 'Dono',
+      email: 'dono@test.com',
+      password: 'segura123',
+    });
+    component.submit();
+
+    const req = http.expectOne((r) => r.url.endsWith('/api/auth/signup'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.company_name).toBe('Minha Distribuidora');
+    req.flush({ token: 'signup-jwt' });
+
+    expect(auth.token()).toBe('signup-jwt');
+    expect(nav).toHaveBeenCalledWith('/');
     http.verify();
   });
 });
