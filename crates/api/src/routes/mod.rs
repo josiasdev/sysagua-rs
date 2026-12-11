@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod billing;
 pub mod customers;
 pub mod dashboard;
 pub mod delivery_persons;
@@ -87,6 +88,10 @@ pub fn router() -> Router<AppState> {
             get(transactions::list).post(transactions::create),
         )
         .route("/api/cashier", get(transactions::cashier))
+        .route("/api/billing/plans", get(billing::list_plans))
+        .route("/api/billing/subscription", get(billing::my_subscription))
+        .route("/api/billing/checkout", post(billing::checkout))
+        .route("/api/billing/webhook", post(billing::webhook))
         .route("/api/payments/quote", get(payments::quote))
         .route("/api/payments/reconcile", post(payments::reconcile))
         .route(

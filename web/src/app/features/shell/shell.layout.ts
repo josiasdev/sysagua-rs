@@ -6,7 +6,7 @@ interface NavItem {
   label: string;
   path: string;
   exact?: boolean;
-  icon: 'dashboard' | 'customers' | 'catalog' | 'stock' | 'purchases' | 'orders' | 'cashier' | 'payments' | 'users';
+  icon: 'dashboard' | 'customers' | 'catalog' | 'stock' | 'purchases' | 'orders' | 'cashier' | 'payments' | 'users' | 'billing';
 }
 
 @Component({
@@ -100,6 +100,7 @@ export class ShellLayout {
     { label: 'Caixa', path: '/cashier', icon: 'cashier' },
     { label: 'Pagamentos', path: '/payments', icon: 'payments' },
     { label: 'Usuários', path: '/users', icon: 'users' },
+    { label: 'Assinatura', path: '/billing', icon: 'billing' },
   ];
 
   logout(): void {

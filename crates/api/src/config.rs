@@ -6,6 +6,8 @@ pub struct AppConfig {
     pub cors_allowed_origins: Vec<String>,
     pub first_owner_email: Option<String>,
     pub first_owner_password: Option<String>,
+    pub billing_provider: String,
+    pub billing_webhook_token: Option<String>,
 }
 
 impl AppConfig {
@@ -24,6 +26,8 @@ impl AppConfig {
             .collect();
         let first_owner_email = std::env::var("FIRST_OWNER_EMAIL").ok();
         let first_owner_password = std::env::var("FIRST_OWNER_PASSWORD").ok();
+        let billing_provider = std::env::var("BILLING_PROVIDER").unwrap_or_else(|_| "mock".into());
+        let billing_webhook_token = std::env::var("BILLING_WEBHOOK_TOKEN").ok();
         Self {
             database_url,
             jwt_secret,
@@ -31,6 +35,8 @@ impl AppConfig {
             cors_allowed_origins,
             first_owner_email,
             first_owner_password,
+            billing_provider,
+            billing_webhook_token,
         }
     }
 }
