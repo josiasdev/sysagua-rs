@@ -35,7 +35,7 @@ npm ci
 npm start
 ```
 
-A app roda em `http://localhost:4200`. O `proxy.conf.json` encaminha `/api` e `/health` para `http://localhost:8080`.
+A app roda em `http://localhost:4205`. O `proxy.conf.json` encaminha `/api` e `/health` para `http://localhost:8085`.
 
 ## 🧪 Validação
 

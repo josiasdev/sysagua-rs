@@ -6,8 +6,8 @@ cd "$ROOT_DIR"
 
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-$(openssl rand -hex 16)}"
 export JWT_SECRET="${JWT_SECRET:-$(openssl rand -hex 32)}"
-export API_PORT="${API_PORT:-8080}"
-export WEB_PORT="${WEB_PORT:-4200}"
+export API_PORT="${API_PORT:-8085}"
+export WEB_PORT="${WEB_PORT:-4205}"
 
 API_URL="http://localhost:${API_PORT}"
 WEB_URL="http://localhost:${WEB_PORT}"
