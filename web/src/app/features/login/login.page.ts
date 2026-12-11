@@ -1,6 +1,6 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../core/auth/auth.service';
 import { API_BASE_URL } from '../../core/config';
@@ -109,15 +109,22 @@ import { API_BASE_URL } from '../../core/config';
     </div>
   `,
 })
-export class LoginPage {
+export class LoginPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly mode = signal<'login' | 'signup'>('login');
+
+  ngOnInit(): void {
+    if (this.route.snapshot.queryParamMap.get('mode') === 'signup') {
+      this.mode.set('signup');
+    }
+  }
 
   readonly form = this.fb.nonNullable.group({
     company_name: [''],

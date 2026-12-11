@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.guard';
 import { LoginPage } from './features/login/login.page';
+import { LandingPage } from './features/landing/landing.page';
 import { ShellLayout } from './features/shell/shell.layout';
 import { DashboardPage } from './features/dashboard/dashboard.page';
 import { CustomersPage } from './features/customers/customers.page';
@@ -14,6 +15,7 @@ import { UsersPage } from './features/users/users.page';
 import { BillingPage } from './features/billing/billing.page';
 
 export const routes: Routes = [
+  { path: 'welcome', component: LandingPage },
   { path: 'login', component: LoginPage },
   {
     path: '',
