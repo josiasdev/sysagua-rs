@@ -23,6 +23,7 @@ pub fn router() -> Router<AppState> {
         .route("/health", get(super::health))
         .route("/", get(super::health))
         .route("/api/auth/register", post(auth::register))
+        .route("/api/auth/signup", post(auth::signup))
         .route("/api/auth/login", post(auth::login))
         .route("/api/users/me", get(users::me))
         .route("/api/users", get(users::list))

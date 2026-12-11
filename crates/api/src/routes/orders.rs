@@ -300,6 +300,7 @@ mod tests {
             sub: user_id,
             email: format!("test-{suffix}@example.test"),
             access: "OWNER".into(),
+            company_id: None,
             exp: usize::MAX,
         };
 
