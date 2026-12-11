@@ -23,7 +23,7 @@ describe('authGuard', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AuthService, useValue: { isAuthenticated: () => false } },
-        { provide: Router, useValue: { createUrlTree: (cmds: string[]) => { expect(cmds).toEqual(['/login']); return tree; } } },
+        { provide: Router, useValue: { createUrlTree: (cmds: string[]) => { expect(cmds).toEqual(['/welcome']); return tree; } } },
       ],
     });
 
