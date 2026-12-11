@@ -1,9 +1,11 @@
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Supplier {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub social_reason: String,
     pub trade_name: Option<String>,
     pub cnpj: Option<String>,

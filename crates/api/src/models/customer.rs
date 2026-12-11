@@ -1,10 +1,12 @@
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Customer {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub name: String,
     pub phone: Option<String>,
     pub cnpj: Option<String>,

@@ -12,17 +12,19 @@ use crate::{
     state::AppState,
 };
 
-const SELECT: &str = "SELECT id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at FROM customers";
+const SELECT: &str = "SELECT id, company_id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at FROM customers";
 
 pub async fn list(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<Customer>>> {
+    let company_id = crate::auth::tenant::tenant_id(&auth)?;
     let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Customer>(&format!(
-        "{SELECT} WHERE ($1::text IS NULL OR name ILIKE $1) ORDER BY id DESC LIMIT $2 OFFSET $3"
+        "{SELECT} WHERE company_id = $1 AND ($2::text IS NULL OR name ILIKE $2) ORDER BY id DESC LIMIT $3 OFFSET $4"
     ))
+    .bind(company_id)
     .bind(pagination.search())
     .bind(limit)
     .bind(offset)
@@ -33,33 +35,38 @@ pub async fn list(
 
 pub async fn get_by_id(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<Customer>> {
-    let item = sqlx::query_as::<_, Customer>(&format!("{SELECT} WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let company_id = crate::auth::tenant::tenant_id(&auth)?;
+    let item =
+        sqlx::query_as::<_, Customer>(&format!("{SELECT} WHERE id = $1 AND company_id = $2"))
+            .bind(id)
+            .bind(company_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(ApiError::NotFound)?;
     Ok(Json(item))
 }
 
 pub async fn create(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Json(payload): Json<CreateCustomerRequest>,
 ) -> ApiResult<Json<Customer>> {
+    let company_id = crate::auth::tenant::tenant_id(&auth)?;
     if payload.name.trim().is_empty() {
         return Err(ApiError::BadRequest("name is required".into()));
     }
     let addr = payload.address.unwrap_or_default();
     let item = sqlx::query_as::<_, Customer>(
         r#"
-        INSERT INTO customers (name, phone, cnpj, street, number, neighborhood, city, state)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        RETURNING id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at
+        INSERT INTO customers (company_id, name, phone, cnpj, street, number, neighborhood, city, state)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        RETURNING id, company_id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at
         "#,
     )
+    .bind(company_id)
     .bind(&payload.name)
     .bind(&payload.phone)
     .bind(&payload.cnpj)
@@ -75,10 +82,11 @@ pub async fn create(
 
 pub async fn update(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
     Json(payload): Json<UpdateCustomerRequest>,
 ) -> ApiResult<Json<Customer>> {
+    let company_id = crate::auth::tenant::tenant_id(&auth)?;
     if let Some(name) = &payload.name
         && name.trim().is_empty()
     {
@@ -97,8 +105,8 @@ pub async fn update(
           neighborhood = COALESCE($7, neighborhood),
           city = COALESCE($8, city),
           state = COALESCE($9, state)
-        WHERE id = $10
-        RETURNING id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at
+        WHERE id = $10 AND company_id = $11
+        RETURNING id, company_id, name, phone, cnpj, active, street, number, neighborhood, city, state, created_at
         "#,
     )
     .bind(&payload.name)
@@ -111,6 +119,7 @@ pub async fn update(
     .bind(&addr.city)
     .bind(&addr.state)
     .bind(id)
+    .bind(company_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(ApiError::NotFound)?;
@@ -119,13 +128,16 @@ pub async fn update(
 
 pub async fn deactivate(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
-    let result = sqlx::query("UPDATE customers SET active = false WHERE id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    let company_id = crate::auth::tenant::tenant_id(&auth)?;
+    let result =
+        sqlx::query("UPDATE customers SET active = false WHERE id = $1 AND company_id = $2")
+            .bind(id)
+            .bind(company_id)
+            .execute(&state.pool)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }

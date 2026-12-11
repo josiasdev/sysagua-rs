@@ -13,7 +13,7 @@ use sysagua_crypto::{
 use uuid::Uuid;
 
 use crate::{
-    auth::jwt::AuthUser,
+    auth::{jwt::AuthUser, tenant},
     error::{ApiError, ApiResult},
     models::payment::{
         ConfirmPixRequest, ConfirmSettlementRequest, CreatePaymentIntentRequest,
@@ -159,9 +159,10 @@ pub async fn confirm_pix_charge(
 
 pub async fn create_intent(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Json(p): Json<CreatePaymentIntentRequest>,
 ) -> ApiResult<Json<PaymentIntentRow>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let network = Network::from_str(&p.network).map_err(|e| ApiError::BadRequest(e.to_string()))?;
     if p.amount <= 0i64 {
         return Err(ApiError::BadRequest("amount must be > 0".into()));
@@ -173,10 +174,11 @@ pub async fn create_intent(
         .unwrap_or_else(|| format!("sysagua-{}", Uuid::new_v4()));
 
     if let Some(existing) = sqlx::query_as::<_, PaymentIntentRow>(
-        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
-         FROM payment_intents WHERE reference = $1",
+        "SELECT id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
+         FROM payment_intents WHERE reference = $1 AND company_id = $2",
     )
     .bind(&reference)
+    .bind(company_id)
     .fetch_optional(&state.pool)
     .await?
     {
@@ -190,19 +192,19 @@ pub async fn create_intent(
         .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
     let row = sqlx::query_as::<_, PaymentIntentRow>(
-        r#"INSERT INTO payment_intents (id, order_id, network, asset, amount, destination_address, reference, status)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+        r#"INSERT INTO payment_intents (id, company_id, order_id, network, asset, amount, destination_address, reference, status)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'PENDING')
            ON CONFLICT (reference) DO NOTHING
-           RETURNING id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at"#
+           RETURNING id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at"#
     )
     .bind(intent.id)
+    .bind(company_id)
     .bind(p.order_id)
     .bind(intent.network.as_str())
     .bind(&intent.asset)
     .bind(&intent.amount)
     .bind(&intent.destination_address)
     .bind(&intent.reference)
-    .bind(&intent.status)
     .fetch_optional(&state.pool)
     .await?;
 
@@ -211,10 +213,11 @@ pub async fn create_intent(
     }
 
     let existing = sqlx::query_as::<_, PaymentIntentRow>(
-        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
-         FROM payment_intents WHERE reference = $1",
+        "SELECT id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at
+         FROM payment_intents WHERE reference = $1 AND company_id = $2",
     )
     .bind(&intent.reference)
+    .bind(company_id)
     .fetch_one(&state.pool)
     .await?;
     Ok(Json(existing))
@@ -222,39 +225,42 @@ pub async fn create_intent(
 
 pub async fn list_intents(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
 ) -> ApiResult<Json<Vec<PaymentIntentRow>>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let rows = sqlx::query_as::<_, PaymentIntentRow>(
-        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents ORDER BY created_at DESC"
-    ).fetch_all(&state.pool).await?;
+        "SELECT id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE company_id = $1 ORDER BY created_at DESC"
+    ).bind(company_id).fetch_all(&state.pool).await?;
     Ok(Json(rows))
 }
 
 pub async fn get_intent(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<PaymentIntentRow>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let row = sqlx::query_as::<_, PaymentIntentRow>(
-        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1"
-    ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+        "SELECT id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1 AND company_id = $2"
+    ).bind(id).bind(company_id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
     Ok(Json(row))
 }
 
 pub async fn confirm_intent(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<Uuid>,
     Json(p): Json<ConfirmSettlementRequest>,
 ) -> ApiResult<Json<SettlementRow>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let tx_hash = p.tx_hash.trim();
     if tx_hash.is_empty() {
         return Err(ApiError::BadRequest("tx_hash is required".into()));
     }
 
     let intent = sqlx::query_as::<_, PaymentIntentRow>(
-        "SELECT id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1"
-    ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+        "SELECT id, company_id, order_id, network, asset, amount, destination_address, reference, status, tx_hash, created_at, updated_at FROM payment_intents WHERE id = $1 AND company_id = $2"
+    ).bind(id).bind(company_id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
 
     let network =
         Network::from_str(&intent.network).map_err(|e| ApiError::BadRequest(e.to_string()))?;
@@ -290,11 +296,12 @@ async fn persist_settlement(
 ) -> ApiResult<SettlementRow> {
     let mut tx = state.pool.begin().await?;
     let row = sqlx::query_as::<_, SettlementRow>(
-        r#"INSERT INTO onchain_settlements (intent_id, network, tx_hash, confirmed, raw_status, confirmed_at)
-           VALUES ($1,$2,$3,$4,$5,$6)
+        r#"INSERT INTO onchain_settlements (company_id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
            ON CONFLICT (network, tx_hash) DO NOTHING
-           RETURNING id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at"#,
+           RETURNING id, company_id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at"#,
     )
+    .bind(intent.company_id)
     .bind(intent.id)
     .bind(network.as_str())
     .bind(&settlement.tx_hash)
@@ -321,7 +328,7 @@ async fn persist_settlement(
     let row = match row {
         Some(row) => row,
         None => sqlx::query_as::<_, SettlementRow>(
-            "SELECT id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at
+            "SELECT id, company_id, intent_id, network, tx_hash, confirmed, raw_status, confirmed_at, created_at
              FROM onchain_settlements WHERE network = $1 AND tx_hash = $2",
         )
         .bind(network.as_str())

@@ -6,7 +6,7 @@ use bigdecimal::BigDecimal;
 use std::str::FromStr;
 
 use crate::{
-    auth::jwt::AuthUser,
+    auth::{jwt::AuthUser, tenant},
     error::{ApiError, ApiResult},
     models::order::{CreateOrderRequest, Order, OrderView, ProductOrder},
     pagination::Pagination,
@@ -20,35 +20,39 @@ fn zero() -> BigDecimal {
 
 pub async fn list(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<Order>>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders ORDER BY id DESC LIMIT $1 OFFSET $2"
-    ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
+        "SELECT id, company_id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders WHERE company_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3"
+    ).bind(company_id).bind(limit).bind(offset).fetch_all(&state.pool).await?;
     Ok(Json(items))
 }
 
 pub async fn get_by_id(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<OrderView>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let order = sqlx::query_as::<_, Order>(
-        "SELECT id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders WHERE id = $1"
-    ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+        "SELECT id, company_id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at FROM orders WHERE id = $1 AND company_id = $2"
+    ).bind(id).bind(company_id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
     let items = sqlx::query_as::<_, ProductOrder>(
-        "SELECT id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 ORDER BY id"
-    ).bind(id).fetch_all(&state.pool).await?;
+        "SELECT id, company_id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 AND company_id = $2 ORDER BY id"
+    ).bind(id).bind(company_id).fetch_all(&state.pool).await?;
     Ok(Json(OrderView { order, items }))
 }
 
 pub async fn create(
     State(state): State<AppState>,
-    AuthUser(claims): AuthUser,
+    auth: AuthUser,
     Json(p): Json<CreateOrderRequest>,
 ) -> ApiResult<Json<OrderView>> {
+    let company_id = tenant::tenant_id(&auth)?;
+    let claims = auth.0.clone();
     if p.items.is_empty() {
         return Err(ApiError::BadRequest("items are required".into()));
     }
@@ -67,10 +71,11 @@ pub async fn create(
 
     let mut tx = state.pool.begin().await?;
     let order = sqlx::query_as::<_, Order>(
-        r#"INSERT INTO orders (customer_id, delivery_person_id, total, paid_amount, balance, payment_method, payment_status, description)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#
+        r#"INSERT INTO orders (company_id, customer_id, delivery_person_id, total, paid_amount, balance, payment_method, payment_status, description)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           RETURNING id, company_id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#
     )
+    .bind(company_id)
     .bind(p.customer_id).bind(p.delivery_person_id).bind(&total).bind(&paid).bind(&balance)
     .bind(&p.payment_method).bind(&p.payment_status).bind(&p.description)
     .fetch_one(&mut *tx).await?;
@@ -79,10 +84,11 @@ pub async fn create(
     for it in &p.items {
         let item_total = it.unit_price.clone() * BigDecimal::from(it.quantity);
         let row = sqlx::query_as::<_, ProductOrder>(
-            r#"INSERT INTO product_orders (order_id, product_id, quantity, unit_price, total)
-               VALUES ($1,$2,$3,$4,$5)
-               RETURNING id, order_id, product_id, quantity, unit_price, total"#,
+            r#"INSERT INTO product_orders (company_id, order_id, product_id, quantity, unit_price, total)
+               VALUES ($1,$2,$3,$4,$5,$6)
+               RETURNING id, company_id, order_id, product_id, quantity, unit_price, total"#,
         )
+        .bind(company_id)
         .bind(order.id)
         .bind(it.product_id)
         .bind(it.quantity)
@@ -113,10 +119,12 @@ pub async fn create(
 
 pub async fn update(
     State(state): State<AppState>,
-    AuthUser(claims): AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
     Json(p): Json<crate::models::order::UpdateOrderRequest>,
 ) -> ApiResult<Json<Order>> {
+    let company_id = tenant::tenant_id(&auth)?;
+    let claims = auth.0.clone();
     if let Some(status) = &p.delivery_status
         && !matches!(status.as_str(), "PENDING" | "FINISHED" | "CANCELED")
     {
@@ -156,9 +164,10 @@ pub async fn update(
     let should_restore = canceling && current.stock_processed_at.is_some();
 
     let items = sqlx::query_as::<_, ProductOrder>(
-        "SELECT id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 ORDER BY id",
+        "SELECT id, company_id, order_id, product_id, quantity, unit_price, total FROM product_orders WHERE order_id = $1 AND company_id = $2 ORDER BY id",
     )
     .bind(id)
+    .bind(company_id)
     .fetch_all(&mut *tx)
     .await?;
 
@@ -207,8 +216,8 @@ pub async fn update(
              finished_at = CASE WHEN COALESCE($1, delivery_status) = 'FINISHED' THEN now() ELSE finished_at END,
              canceled_at = CASE WHEN COALESCE($1, delivery_status) = 'CANCELED' THEN now() ELSE canceled_at END,
              stock_processed_at = $7
-           WHERE id = $8
-           RETURNING id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#,
+           WHERE id = $8 AND company_id = $9
+           RETURNING id, company_id, customer_id, delivery_person_id, delivery_status, total, paid_amount, balance, payment_method, payment_status, description, created_at, finished_at, canceled_at, stock_processed_at"#,
     )
     .bind(&p.delivery_status)
     .bind(&p.payment_status)
@@ -218,6 +227,7 @@ pub async fn update(
     .bind(&p.description)
     .bind(stock_processed_at)
     .bind(id)
+    .bind(company_id)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -270,27 +280,41 @@ mod tests {
             .expect("migrations");
 
         let suffix = uuid::Uuid::new_v4();
-        let user_id: uuid::Uuid = sqlx::query_scalar(
-            "INSERT INTO users (name, email, password_hash, status, access)
-             VALUES ('Test', $1, 'hash', 'ACTIVE', 'OWNER') RETURNING id",
+        let company_id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO companies (name, status) VALUES ($1, 'ACTIVE') RETURNING id",
         )
+        .bind(format!("Test Co {suffix}"))
+        .fetch_one(&pool)
+        .await
+        .expect("company");
+
+        let user_id: uuid::Uuid = sqlx::query_scalar(
+            "INSERT INTO users (company_id, name, email, password_hash, status, access)
+             VALUES ($1, 'Test', $2, 'hash', 'ACTIVE', 'OWNER') RETURNING id",
+        )
+        .bind(company_id)
         .bind(format!("test-{suffix}@example.test"))
         .fetch_one(&pool)
         .await
         .expect("user");
 
-        let product_id: i64 =
-            sqlx::query_scalar("INSERT INTO products (name, unit) VALUES ($1, 'UN') RETURNING id")
-                .bind(format!("product-{suffix}"))
-                .fetch_one(&pool)
-                .await
-                .expect("product");
+        let product_id: i64 = sqlx::query_scalar(
+            "INSERT INTO products (company_id, name, unit) VALUES ($1, $2, 'UN') RETURNING id",
+        )
+        .bind(company_id)
+        .bind(format!("product-{suffix}"))
+        .fetch_one(&pool)
+        .await
+        .expect("product");
 
-        sqlx::query("INSERT INTO stock (product_id, initial_quantity) VALUES ($1, 10)")
-            .bind(product_id)
-            .execute(&pool)
-            .await
-            .expect("stock");
+        sqlx::query(
+            "INSERT INTO stock (company_id, product_id, initial_quantity) VALUES ($1, $2, 10)",
+        )
+        .bind(company_id)
+        .bind(product_id)
+        .execute(&pool)
+        .await
+        .expect("stock");
 
         let state = AppState {
             pool: pool.clone(),
@@ -300,7 +324,7 @@ mod tests {
             sub: user_id,
             email: format!("test-{suffix}@example.test"),
             access: "OWNER".into(),
-            company_id: None,
+            company_id: Some(company_id),
             exp: usize::MAX,
         };
 

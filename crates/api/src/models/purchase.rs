@@ -1,10 +1,12 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Purchase {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub supplier_id: Option<i64>,
     pub active: bool,
     pub total: Option<bigdecimal::BigDecimal>,
@@ -23,6 +25,7 @@ pub struct Purchase {
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct ProductPurchase {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub purchase_id: i64,
     pub product_id: i64,
     pub quantity: i32,

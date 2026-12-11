@@ -1,10 +1,12 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Order {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub customer_id: Option<i64>,
     pub delivery_person_id: Option<i64>,
     pub delivery_status: String,
@@ -23,6 +25,7 @@ pub struct Order {
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct ProductOrder {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub order_id: i64,
     pub product_id: i64,
     pub quantity: i32,
