@@ -38,12 +38,12 @@ O `sysagua-api` centraliza a lógica do domínio: autenticação, cadastros, est
 
 ```bash
 POSTGRES_PASSWORD=<defina> JWT_SECRET=<defina> docker compose up -d db
-DATABASE_URL=postgres://postgres:<senha>@localhost:5434/sysagua_db \
+DATABASE_URL=postgres://postgres:<senha>@localhost:5435/sysagua_db \
 JWT_SECRET=<segredo> \
 cargo run -p sysagua-api
 ```
 
-A API sobe em `http://localhost:8080` (health: `GET /health`). Migrations em `migrations/` são aplicadas no startup.
+A API sobe em `http://localhost:8085` (health: `GET /health`). Migrations em `migrations/` são aplicadas no startup.
 
 ## 🧪 Validação
 

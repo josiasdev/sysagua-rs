@@ -17,7 +17,7 @@ impl AppConfig {
             .and_then(|v| v.parse().ok())
             .unwrap_or(8080);
         let cors_allowed_origins = std::env::var("CORS_ALLOWED_ORIGINS")
-            .unwrap_or_else(|_| "http://localhost:4200".into())
+            .unwrap_or_else(|_| "http://localhost:4205".into())
             .split(',')
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())

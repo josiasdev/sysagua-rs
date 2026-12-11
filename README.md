@@ -16,7 +16,7 @@
 
 ## 🎯 Sobre o Projeto
 
-O **SysAgua (Rust)** é a evolução do [Sys-Água](https://github.com/CristianoMends/sys-agua), projeto acadêmico de gestão para distribuidoras de água mineral e bebidas. Esta versão reescreve o backend em Rust e o frontend em Angular, mantendo o domínio do negócio e adicionando um módulo de pagamentos cripto receive-only.
+O **SysAgua (Rust)** é um sistema independente para gestão de distribuidoras de água mineral e bebidas. O projeto combina backend em Rust e frontend em Angular, cobrindo operação do negócio e um módulo de pagamentos cripto receive-only.
 
 A solução é composta por:
 1.  **`crates/api`**: API REST em **Rust (Axum + SQLx)**, com autenticação JWT, RBAC, migrations e regras de negócio.
@@ -108,8 +108,8 @@ A solução é composta por:
     ```
 
 4.  **Acesse os serviços:**
-    * **API**: `http://localhost:8080` (health: `GET /health`)
-    * **Web**: `http://localhost:4200`
+    * **API**: `http://localhost:8085` (health: `GET /health`)
+    * **Web**: `http://localhost:4205`
 
 Para parar os serviços:
 ```bash
@@ -121,7 +121,7 @@ docker compose down
 API (aplica migrations no startup):
 ```bash
 POSTGRES_PASSWORD=<defina> JWT_SECRET=<defina> docker compose up -d db
-DATABASE_URL=postgres://postgres:<senha>@localhost:5434/sysagua_db JWT_SECRET=<segredo> cargo run -p sysagua-api
+DATABASE_URL=postgres://postgres:<senha>@localhost:5435/sysagua_db JWT_SECRET=<segredo> cargo run -p sysagua-api
 ```
 
 Web (com proxy para a API):
