@@ -1,10 +1,12 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Stock {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub product_id: i64,
     pub initial_quantity: i32,
     pub total_entries: i32,
@@ -39,6 +41,7 @@ pub struct CreateStockRequest {
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct StockHistory {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub stock_id: i64,
     pub responsible_user_id: Option<uuid::Uuid>,
     pub r#type: String,

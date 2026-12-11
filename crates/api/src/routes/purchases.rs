@@ -6,7 +6,7 @@ use bigdecimal::BigDecimal;
 use std::str::FromStr;
 
 use crate::{
-    auth::jwt::AuthUser,
+    auth::{jwt::AuthUser, tenant},
     error::{ApiError, ApiResult},
     models::purchase::{CreatePurchaseRequest, ProductPurchase, Purchase, PurchaseView},
     pagination::Pagination,
@@ -18,37 +18,52 @@ fn zero() -> BigDecimal {
     BigDecimal::from_str("0").unwrap()
 }
 
+const SELECT: &str = "SELECT id, company_id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases";
+
 pub async fn list(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<Purchase>>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let (limit, offset) = pagination.limit_offset();
-    let items = sqlx::query_as::<_, Purchase>(
-        "SELECT id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases ORDER BY id DESC LIMIT $1 OFFSET $2"
-    ).bind(limit).bind(offset).fetch_all(&state.pool).await?;
+    let items = sqlx::query_as::<_, Purchase>(&format!(
+        "{SELECT} WHERE company_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3"
+    ))
+    .bind(company_id)
+    .bind(limit)
+    .bind(offset)
+    .fetch_all(&state.pool)
+    .await?;
     Ok(Json(items))
 }
 
 pub async fn get_by_id(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<PurchaseView>> {
-    let purchase = sqlx::query_as::<_, Purchase>(
-        "SELECT id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases WHERE id = $1"
-    ).bind(id).fetch_optional(&state.pool).await?.ok_or(ApiError::NotFound)?;
+    let company_id = tenant::tenant_id(&auth)?;
+    let purchase =
+        sqlx::query_as::<_, Purchase>(&format!("{SELECT} WHERE id = $1 AND company_id = $2"))
+            .bind(id)
+            .bind(company_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(ApiError::NotFound)?;
     let items = sqlx::query_as::<_, ProductPurchase>(
-        "SELECT id, purchase_id, product_id, quantity, unit_price, total FROM product_purchases WHERE purchase_id = $1 ORDER BY id"
-    ).bind(id).fetch_all(&state.pool).await?;
+        "SELECT id, company_id, purchase_id, product_id, quantity, unit_price, total FROM product_purchases WHERE purchase_id = $1 AND company_id = $2 ORDER BY id"
+    ).bind(id).bind(company_id).fetch_all(&state.pool).await?;
     Ok(Json(PurchaseView { purchase, items }))
 }
 
 pub async fn create(
     State(state): State<AppState>,
-    AuthUser(claims): AuthUser,
+    auth: AuthUser,
     Json(p): Json<CreatePurchaseRequest>,
 ) -> ApiResult<Json<PurchaseView>> {
+    let company_id = tenant::tenant_id(&auth)?;
+    let claims = auth.0.clone();
     if p.items.is_empty() {
         return Err(ApiError::BadRequest("items are required".into()));
     }
@@ -67,10 +82,11 @@ pub async fn create(
 
     let mut tx = state.pool.begin().await?;
     let purchase = sqlx::query_as::<_, Purchase>(
-        r#"INSERT INTO purchases (supplier_id, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,now())
-           RETURNING id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#
+        r#"INSERT INTO purchases (company_id, supplier_id, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now())
+           RETURNING id, company_id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#
     )
+    .bind(company_id)
     .bind(p.supplier_id).bind(&total).bind(&paid).bind(&balance)
     .bind(&p.payment_method).bind(&p.payment_status).bind(&p.description).bind(&p.nfe)
     .fetch_one(&mut *tx).await?;
@@ -79,10 +95,11 @@ pub async fn create(
     for it in &p.items {
         let item_total = it.unit_price.clone() * BigDecimal::from(it.quantity);
         let row = sqlx::query_as::<_, ProductPurchase>(
-            r#"INSERT INTO product_purchases (purchase_id, product_id, quantity, unit_price, total)
-               VALUES ($1,$2,$3,$4,$5)
-               RETURNING id, purchase_id, product_id, quantity, unit_price, total"#,
+            r#"INSERT INTO product_purchases (company_id, purchase_id, product_id, quantity, unit_price, total)
+               VALUES ($1,$2,$3,$4,$5,$6)
+               RETURNING id, company_id, purchase_id, product_id, quantity, unit_price, total"#,
         )
+        .bind(company_id)
         .bind(purchase.id)
         .bind(it.product_id)
         .bind(it.quantity)
@@ -124,10 +141,12 @@ pub async fn create(
 
 pub async fn update(
     State(state): State<AppState>,
-    AuthUser(claims): AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
     Json(p): Json<crate::models::purchase::UpdatePurchaseRequest>,
 ) -> ApiResult<Json<Purchase>> {
+    let company_id = tenant::tenant_id(&auth)?;
+    let claims = auth.0.clone();
     if let Some(status) = &p.payment_status
         && !matches!(status.as_str(), "PAID" | "PENDING" | "CANCELED")
     {
@@ -135,10 +154,11 @@ pub async fn update(
     }
 
     let mut tx = state.pool.begin().await?;
-    let current = sqlx::query_as::<_, Purchase>(
-        "SELECT id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at FROM purchases WHERE id = $1 FOR UPDATE",
-    )
+    let current = sqlx::query_as::<_, Purchase>(&format!(
+        "{SELECT} WHERE id = $1 AND company_id = $2 FOR UPDATE"
+    ))
     .bind(id)
+    .bind(company_id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ApiError::NotFound)?;
@@ -167,8 +187,8 @@ pub async fn update(
              nfe = COALESCE($6, nfe),
              finished_at = CASE WHEN COALESCE($1, payment_status) = 'PAID' THEN now() ELSE finished_at END,
              canceled_at = CASE WHEN COALESCE($1, payment_status) = 'CANCELED' THEN now() ELSE canceled_at END
-           WHERE id = $7
-           RETURNING id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#,
+           WHERE id = $7 AND company_id = $8
+           RETURNING id, company_id, supplier_id, active, total, paid_amount, balance, payment_method, payment_status, description, nfe, entry_at, created_at, finished_at, canceled_at"#,
     )
     .bind(&p.payment_status)
     .bind(&payment_method)
@@ -177,6 +197,7 @@ pub async fn update(
     .bind(&p.description)
     .bind(&p.nfe)
     .bind(id)
+    .bind(company_id)
     .fetch_one(&mut *tx)
     .await?;
 

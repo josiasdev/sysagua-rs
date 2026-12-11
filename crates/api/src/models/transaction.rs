@@ -6,6 +6,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct Transaction {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub amount: bigdecimal::BigDecimal,
     pub r#type: String,
     pub payment_method: Option<String>,

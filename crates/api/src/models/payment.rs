@@ -7,6 +7,7 @@ use uuid::Uuid;
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct PaymentIntentRow {
     pub id: Uuid,
+    pub company_id: Option<Uuid>,
     pub order_id: Option<i64>,
     pub network: String,
     pub asset: String,
@@ -22,6 +23,7 @@ pub struct PaymentIntentRow {
 #[derive(Debug, Clone, Serialize, FromRow)]
 pub struct SettlementRow {
     pub id: i64,
+    pub company_id: Option<Uuid>,
     pub intent_id: Uuid,
     pub network: String,
     pub tx_hash: String,

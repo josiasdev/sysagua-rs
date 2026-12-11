@@ -5,7 +5,7 @@ use axum::{
 };
 
 use crate::{
-    auth::jwt::AuthUser,
+    auth::{jwt::AuthUser, tenant},
     error::{ApiError, ApiResult},
     models::delivery_person::{
         CreateDeliveryPersonRequest, DeliveryPerson, UpdateDeliveryPersonRequest,
@@ -14,17 +14,19 @@ use crate::{
     state::AppState,
 };
 
-const SELECT: &str = "SELECT id, name, phone, active, created_at FROM delivery_persons";
+const SELECT: &str = "SELECT id, company_id, name, phone, active, created_at FROM delivery_persons";
 
 pub async fn list(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Query(pagination): Query<Pagination>,
 ) -> ApiResult<Json<Vec<DeliveryPerson>>> {
+    let company_id = tenant::tenant_id(&auth)?;
     let (limit, offset) = pagination.limit_offset();
     let items = sqlx::query_as::<_, DeliveryPerson>(&format!(
-        "{SELECT} WHERE ($1::text IS NULL OR name ILIKE $1) ORDER BY id DESC LIMIT $2 OFFSET $3"
+        "{SELECT} WHERE company_id = $1 AND ($2::text IS NULL OR name ILIKE $2) ORDER BY id DESC LIMIT $3 OFFSET $4"
     ))
+    .bind(company_id)
     .bind(pagination.search())
     .bind(limit)
     .bind(offset)
@@ -35,28 +37,33 @@ pub async fn list(
 
 pub async fn get_by_id(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Json<DeliveryPerson>> {
-    let item = sqlx::query_as::<_, DeliveryPerson>(&format!("{SELECT} WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(&state.pool)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let company_id = tenant::tenant_id(&auth)?;
+    let item =
+        sqlx::query_as::<_, DeliveryPerson>(&format!("{SELECT} WHERE id = $1 AND company_id = $2"))
+            .bind(id)
+            .bind(company_id)
+            .fetch_optional(&state.pool)
+            .await?
+            .ok_or(ApiError::NotFound)?;
     Ok(Json(item))
 }
 
 pub async fn create(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Json(p): Json<CreateDeliveryPersonRequest>,
 ) -> ApiResult<Json<DeliveryPerson>> {
+    let company_id = tenant::tenant_id(&auth)?;
     if p.name.trim().is_empty() {
         return Err(ApiError::BadRequest("name is required".into()));
     }
     let item = sqlx::query_as::<_, DeliveryPerson>(
-        "INSERT INTO delivery_persons (name, phone) VALUES ($1,$2) RETURNING id, name, phone, active, created_at",
+        "INSERT INTO delivery_persons (company_id, name, phone) VALUES ($1,$2,$3) RETURNING id, company_id, name, phone, active, created_at",
     )
+    .bind(company_id)
     .bind(&p.name)
     .bind(&p.phone)
     .fetch_one(&state.pool)
@@ -66,10 +73,11 @@ pub async fn create(
 
 pub async fn update(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
     Json(p): Json<UpdateDeliveryPersonRequest>,
 ) -> ApiResult<Json<DeliveryPerson>> {
+    let company_id = tenant::tenant_id(&auth)?;
     if let Some(name) = &p.name
         && name.trim().is_empty()
     {
@@ -80,13 +88,14 @@ pub async fn update(
              name = COALESCE($1, name),
              phone = COALESCE($2, phone),
              active = COALESCE($3, active)
-           WHERE id = $4
-           RETURNING id, name, phone, active, created_at"#,
+           WHERE id = $4 AND company_id = $5
+           RETURNING id, company_id, name, phone, active, created_at"#,
     )
     .bind(&p.name)
     .bind(&p.phone)
     .bind(p.active)
     .bind(id)
+    .bind(company_id)
     .fetch_optional(&state.pool)
     .await?
     .ok_or(ApiError::NotFound)?;
@@ -95,13 +104,16 @@ pub async fn update(
 
 pub async fn deactivate(
     State(state): State<AppState>,
-    _auth: AuthUser,
+    auth: AuthUser,
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
-    let result = sqlx::query("UPDATE delivery_persons SET active = FALSE WHERE id = $1")
-        .bind(id)
-        .execute(&state.pool)
-        .await?;
+    let company_id = tenant::tenant_id(&auth)?;
+    let result =
+        sqlx::query("UPDATE delivery_persons SET active = FALSE WHERE id = $1 AND company_id = $2")
+            .bind(id)
+            .bind(company_id)
+            .execute(&state.pool)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
